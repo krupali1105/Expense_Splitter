@@ -15,12 +15,14 @@ import com.example.expensetracker.adapters.SettlementAdapter;
 import com.example.expensetracker.database.DatabaseHelper;
 import com.example.expensetracker.models.Member;
 import com.example.expensetracker.models.Settlement;
+import com.example.expensetracker.utils.CurrencyUtils;
 import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class SettlementActivity extends AppCompatActivity implements SettlementAdapter.OnSettlementClickListener {
+    private static final String TAG = "SettlementActivity";
     private RecyclerView recyclerViewSettlements;
     private LinearLayout emptyStateLayout;
     private MaterialButton btnBack;
@@ -42,13 +44,9 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
         loadGroupData();
         setupRecyclerView();
         setupClickListeners();
-        loadSettlements();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // loadSettlements();
+        
+        // Initial load
+        recalculateAndLoad();
     }
 
     private void initializeViews() {
@@ -81,44 +79,42 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
 
     private void setupClickListeners() {
         btnBack.setOnClickListener(v -> finish());
-        btnRecalculate.setOnClickListener(v -> recalculateBalances());
+        btnRecalculate.setOnClickListener(v -> recalculateAndLoad());
     }
 
-    private void loadSettlements() {
-        Log.d("SettlementActivity", "=== LOADING SETTLEMENTS ===");
+    private void recalculateAndLoad() {
+        // 1. Recalculate all member balances first to ensure accuracy
+        databaseHelper.recalculateAllBalancesForGroup(groupId);
+        
+        // 2. Load current members with updated balances
+        List<Member> members = databaseHelper.getMembersForGroup(groupId);
+        
+        // 3. Clear existing UNSETTLED settlements to regenerate them
+        databaseHelper.clearUnsettledSettlementsForGroup(groupId);
+        
+        // 4. Calculate new settlement suggestions
+        if (members != null && !members.isEmpty()) {
+            List<Settlement> newSettlements = calculateSettlements(members);
+            
+            // 5. Save new suggestions to database
+            for (Settlement s : newSettlements) {
+                databaseHelper.addSettlement(s, groupId);
+            }
+        }
+        
+        // 6. Finally, load everything from database to show in UI
+        loadSettlementsFromDb();
+    }
+
+    private void loadSettlementsFromDb() {
         settlements.clear();
-        
-        // Load existing settlements from database WITHOUT recalculation
-        List<Settlement> existingSettlements = databaseHelper.getSettlementsForGroup(groupId);
-        Log.d("SettlementActivity", "Found " + (existingSettlements != null ? existingSettlements.size() : 0) + " existing settlements in database");
-        
-        if (existingSettlements != null && !existingSettlements.isEmpty()) {
-            settlements.addAll(existingSettlements);
-            Log.d("SettlementActivity", "Loaded " + existingSettlements.size() + " existing settlements from database");
-            
-            // Check if we need to generate new unsettled settlements
-            boolean hasUnsettledSettlements = false;
-            for (Settlement settlement : existingSettlements) {
-                if (!settlement.isSettled()) {
-                    hasUnsettledSettlements = true;
-                    break;
-                }
-            }
-            
-            // Only generate new settlements if no unsettled ones exist
-            if (!hasUnsettledSettlements) {
-                Log.d("SettlementActivity", "No unsettled settlements found, generating new ones");
-                generateNewSettlements();
-            }
-        } else {
-            // If no existing settlements, calculate new ones
-            Log.d("SettlementActivity", "No existing settlements found, generating new ones");
-            generateNewSettlements();
+        List<Settlement> dbSettlements = databaseHelper.getSettlementsForGroup(groupId);
+        if (dbSettlements != null) {
+            settlements.addAll(dbSettlements);
         }
         
         settlementAdapter.updateSettlements(settlements);
         
-        // Update UI based on data
         if (settlements.isEmpty()) {
             recyclerViewSettlements.setVisibility(View.GONE);
             emptyStateLayout.setVisibility(View.VISIBLE);
@@ -127,126 +123,148 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
             emptyStateLayout.setVisibility(View.GONE);
         }
     }
-    
-    private void generateNewSettlements() {
-        Log.d("SettlementActivity", "=== GENERATING NEW SETTLEMENTS ===");
-        List<Member> members = databaseHelper.getMembersForGroup(groupId);
-        if (members != null && !members.isEmpty()) {
-            List<Settlement> settlementSuggestions = calculateSettlements(members);
-            Log.d("SettlementActivity", "Calculated " + settlementSuggestions.size() + " new settlements");
-            
-            // Save new settlements to database first
-            for (Settlement settlement : settlementSuggestions) {
-                long result = databaseHelper.addSettlement(settlement, groupId);
-                Log.d("SettlementActivity", "Saved settlement to DB: " + settlement.getFromMember() + " -> " + settlement.getToMember() + " $" + settlement.getAmount() + " (ID: " + result + ")");
-            }
-            
-            // Then add them to the current list
-            settlements.addAll(settlementSuggestions);
-            Log.d("SettlementActivity", "Added " + settlementSuggestions.size() + " settlements to list. Total settlements: " + settlements.size());
-        }
-        Log.d("SettlementActivity", "=== NEW SETTLEMENTS GENERATED ===");
-    }
 
     private List<Settlement> calculateSettlements(List<Member> members) {
-        List<Settlement> settlements = new ArrayList<>();
+        List<Settlement> suggestions = new ArrayList<>();
+        List<com.example.expensetracker.models.Expense> expenses = databaseHelper.getExpensesForGroup(groupId);
         
-        // Create working copies of balances to avoid modifying original data
-        List<Member> workingMembers = new ArrayList<>();
-        for (Member member : members) {
-            Member workingMember = new Member();
-            workingMember.setMemberId(member.getMemberId());
-            workingMember.setMemberName(member.getMemberName());
-            workingMember.setBalance(member.getBalance());
-            workingMembers.add(workingMember);
-        }
+        // Map of who owes whom: owes.get(debtorId).get(creditorId) = amount
+        java.util.Map<Integer, java.util.Map<Integer, Double>> owes = new java.util.HashMap<>();
         
-        // Separate members into debtors and creditors
-        List<Member> debtors = new ArrayList<>();
-        List<Member> creditors = new ArrayList<>();
-        
-        for (Member member : workingMembers) {
-            if (member.getBalance() > 0.01) { // Use small threshold to avoid floating point issues
-                debtors.add(member);
-            } else if (member.getBalance() < -0.01) {
-                creditors.add(member);
+        // Initialize the map
+        for (Member m : members) {
+            owes.put(m.getMemberId(), new java.util.HashMap<>());
+            for (Member m2 : members) {
+                owes.get(m.getMemberId()).put(m2.getMemberId(), 0.0);
             }
         }
         
-        // Sort debtors by balance (highest debt first)
-        debtors.sort((a, b) -> Double.compare(b.getBalance(), a.getBalance()));
+        List<Settlement> existingSettlements = databaseHelper.getSettlementsForGroup(groupId);
         
-        // Sort creditors by balance (highest credit first)
-        creditors.sort((a, b) -> Double.compare(Math.abs(a.getBalance()), Math.abs(b.getBalance())));
-        
-        // Create settlements using a more efficient algorithm
-        for (Member debtor : debtors) {
-            double remainingDebt = debtor.getBalance();
+        // Calculate raw debts from expenses
+        for (com.example.expensetracker.models.Expense expense : expenses) {
+            if (expense == null || expense.getParticipants() == null || expense.getParticipants().isEmpty()) {
+                continue;
+            }
             
-            if (remainingDebt <= 0.01) continue;
+            String payerName = expense.getPayer();
+            Member payer = null;
+            for (Member m : members) {
+                if (m.getMemberName().equalsIgnoreCase(payerName.trim())) {
+                    payer = m;
+                    break;
+                }
+            }
+            if (payer == null) continue;
             
-            for (Member creditor : creditors) {
-                double remainingCredit = Math.abs(creditor.getBalance());
+            String[] participants = expense.getParticipants().split(", ");
+            String[] participantAmounts = null;
+            if (expense.getParticipantAmounts() != null && !expense.getParticipantAmounts().isEmpty()) {
+                participantAmounts = expense.getParticipantAmounts().split(", ");
+            }
+            
+            for (int i = 0; i < participants.length; i++) {
+                String participantName = participants[i].trim();
+                if (participantName.isEmpty()) continue;
                 
-                if (remainingCredit <= 0.01 || remainingDebt <= 0.01) continue;
+                Member participant = null;
+                for (Member m : members) {
+                    if (m.getMemberName().equalsIgnoreCase(participantName)) {
+                        participant = m;
+                        break;
+                    }
+                }
+                if (participant == null) continue;
                 
-                double settlementAmount = Math.min(remainingDebt, remainingCredit);
+                double share;
+                if (participantAmounts != null && i < participantAmounts.length) {
+                    try {
+                        share = Double.parseDouble(participantAmounts[i].trim());
+                    } catch (NumberFormatException e) {
+                        share = expense.getAmount() / participants.length;
+                    }
+                } else {
+                    share = expense.getAmount() / participants.length;
+                }
                 
-                if (settlementAmount > 0.01) { // Only create settlement if amount is meaningful
-                    Settlement settlement = new Settlement();
-                    settlement.setFromMember(debtor.getMemberName());
-                    settlement.setToMember(creditor.getMemberName());
-                    settlement.setAmount(settlementAmount);
-                    settlement.setFromMemberId(debtor.getMemberId());
-                    settlement.setToMemberId(creditor.getMemberId());
-                    settlement.setSettled(false);
-                    
-                    settlements.add(settlement);
-                    
-                    // Update working balances
-                    remainingDebt -= settlementAmount;
-                    debtor.setBalance(remainingDebt);
-                    creditor.setBalance(creditor.getBalance() + settlementAmount);
+                if (participant.getMemberId() != payer.getMemberId()) {
+                    double currentOwed = owes.get(participant.getMemberId()).get(payer.getMemberId());
+                    owes.get(participant.getMemberId()).put(payer.getMemberId(), currentOwed + share);
                 }
             }
         }
         
-        Log.d("SettlementActivity", "Generated " + settlements.size() + " settlements");
-        return settlements;
+        // Deduct amounts that have already been settled
+        if (existingSettlements != null) {
+            for (Settlement s : existingSettlements) {
+                if (s.isSettled()) {
+                    int fromId = s.getFromMemberId();
+                    int toId = s.getToMemberId();
+                    if (owes.containsKey(fromId) && owes.get(fromId).containsKey(toId)) {
+                        double currentOwed = owes.get(fromId).get(toId);
+                        owes.get(fromId).put(toId, currentOwed - s.getAmount());
+                    }
+                }
+            }
+        }
+        
+        // Resolve net debts pairwise
+        for (int i = 0; i < members.size(); i++) {
+            Member m1 = members.get(i);
+            for (int j = i + 1; j < members.size(); j++) {
+                Member m2 = members.get(j);
+                
+                double m1OwesM2 = owes.get(m1.getMemberId()).get(m2.getMemberId());
+                double m2OwesM1 = owes.get(m2.getMemberId()).get(m1.getMemberId());
+                
+                double net = round(m1OwesM2 - m2OwesM1);
+                
+                if (net > 0.01) {
+                    // m1 owes m2 net
+                    Settlement s = new Settlement();
+                    s.setFromMember(m1.getMemberName());
+                    s.setToMember(m2.getMemberName());
+                    s.setFromMemberId(m1.getMemberId());
+                    s.setToMemberId(m2.getMemberId());
+                    s.setAmount(net);
+                    s.setSettled(false);
+                    suggestions.add(s);
+                } else if (net < -0.01) {
+                    // m2 owes m1 net
+                    Settlement s = new Settlement();
+                    s.setFromMember(m2.getMemberName());
+                    s.setToMember(m1.getMemberName());
+                    s.setFromMemberId(m2.getMemberId());
+                    s.setToMemberId(m1.getMemberId());
+                    s.setAmount(Math.abs(net));
+                    s.setSettled(false);
+                    suggestions.add(s);
+                }
+            }
+        }
+        
+        return suggestions;
     }
 
-    private void recalculateBalances() {
-        // Debug: Show current state before recalculation
-        databaseHelper.debugBalanceCalculation(groupId);
-        
-        // Recalculate balances but preserve settled settlements
-        databaseHelper.recalculateAllBalancesForGroup(groupId);
-        
-        // Only remove unsettled settlements and regenerate them
-        databaseHelper.clearUnsettledSettlementsForGroup(groupId);
-        
-        // Debug: Show state after recalculation
-        databaseHelper.debugBalanceCalculation(groupId);
-        
-        loadSettlements();
-        Toast.makeText(this, "Balances recalculated (preserving settled settlements)", Toast.LENGTH_LONG).show();
+    private double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     @Override
     public void onSettlementClick(Settlement settlement) {
-        showSettlementConfirmationDialog(settlement);
+        if (!settlement.isSettled()) {
+            showSettlementConfirmationDialog(settlement);
+        }
     }
 
     private void showSettlementConfirmationDialog(Settlement settlement) {
+        String formattedAmount = CurrencyUtils.formatAmount(settlement.getAmount(), this);
         new androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Mark as Settled")
             .setMessage(settlement.getFromMember() + " should pay " + 
-                       settlement.getToMember() + " $" + String.format("%.2f", settlement.getAmount()) + 
+                       settlement.getToMember() + " " + formattedAmount + 
                        "\n\nMark this settlement as completed?")
             .setPositiveButton("Mark as Settled", (dialog, which) -> {
-                Log.d("SettlementActivity", "Marking settlement as settled: " + settlement.getFromMember() + " -> " + settlement.getToMember() + " $" + settlement.getAmount());
-                
-                // Update settlement status in database
                 boolean updated = databaseHelper.updateSettlementStatus(
                     groupId, 
                     settlement.getFromMember(), 
@@ -256,17 +274,13 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
                 );
                 
                 if (updated) {
-                    Log.d("SettlementActivity", "Settlement marked as completed successfully");
-                    Toast.makeText(this, "Settlement marked as completed. Member balances have been updated.", Toast.LENGTH_LONG).show();
-                    // Refresh settlements to show updated status
-                    loadSettlements();
+                    Toast.makeText(this, "Settlement marked as completed.", Toast.LENGTH_SHORT).show();
+                    recalculateAndLoad(); // Refresh everything
                 } else {
-                    Log.e("SettlementActivity", "Failed to update settlement: " + settlement.getFromMember() + " -> " + settlement.getToMember() + " $" + settlement.getAmount());
-                    Toast.makeText(this, "Failed to update settlement. Check logs for details.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Failed to update settlement.", Toast.LENGTH_SHORT).show();
                 }
             })
             .setNegativeButton("Cancel", null)
             .show();
     }
 }
-

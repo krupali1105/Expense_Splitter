@@ -11,12 +11,11 @@ import androidx.core.app.ActivityCompat;
 import com.example.expensetracker.models.Expense;
 import com.example.expensetracker.models.Member;
 
-import java.text.DecimalFormat;
 import java.util.List;
+import com.example.expensetracker.utils.CurrencyUtils;
 
 public class SMSHelper {
     private static final String TAG = "SMSHelper";
-    private static final DecimalFormat currencyFormat = new DecimalFormat("$#,##0.00");
     
     private Context context;
     private SmsManager smsManager;
@@ -82,8 +81,8 @@ public class SMSHelper {
         StringBuilder message = new StringBuilder();
         message.append("Expense Invoice\n\n");
         message.append("Expense: ").append(expense.getExpenseName()).append("\n");
-        message.append("Total Amount: $").append(String.format("%.2f", expense.getAmount())).append("\n");
-        message.append("Your Share: $").append(String.format("%.2f", amount)).append("\n");
+        message.append("Total Amount: ").append(CurrencyUtils.formatAmount(expense.getAmount(), context)).append("\n");
+        message.append("Your Share: ").append(CurrencyUtils.formatAmount(amount, context)).append("\n");
         message.append("Date: ").append(expense.getDate()).append("\n");
         
         if (expense.getLocation() != null && !expense.getLocation().isEmpty()) {
@@ -217,11 +216,11 @@ public class SMSHelper {
             message.append("No payment needed at this time.");
         } else if (member.getBalance() > 0.01) {
             // Member owes money
-            message.append("You owe: $").append(String.format("%.2f", member.getBalance())).append("\n");
+            message.append("You owe: ").append(CurrencyUtils.formatAmount(member.getBalance(), context)).append("\n");
             message.append("Please settle your balance soon.");
         } else if (member.getBalance() < -0.01) {
             // Member is owed money
-            message.append("You are owed: $").append(String.format("%.2f", Math.abs(member.getBalance()))).append("\n");
+            message.append("You are owed: ").append(CurrencyUtils.formatAmount(Math.abs(member.getBalance()), context)).append("\n");
             message.append("You should receive payment soon.");
         }
         

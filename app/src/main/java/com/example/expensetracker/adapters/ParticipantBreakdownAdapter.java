@@ -13,19 +13,17 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.ParticipantBreakdown;
 
-import java.text.DecimalFormat;
+import com.example.expensetracker.utils.CurrencyUtils;
 import java.util.List;
 
 public class ParticipantBreakdownAdapter extends RecyclerView.Adapter<ParticipantBreakdownAdapter.ParticipantBreakdownViewHolder> {
 
     private Context context;
     private List<ParticipantBreakdown> participantBreakdowns;
-    private DecimalFormat currencyFormat;
 
     public ParticipantBreakdownAdapter(Context context, List<ParticipantBreakdown> participantBreakdowns) {
         this.context = context;
         this.participantBreakdowns = participantBreakdowns;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     @NonNull
@@ -59,15 +57,15 @@ public class ParticipantBreakdownAdapter extends RecyclerView.Adapter<Participan
 
         public void bind(ParticipantBreakdown breakdown) {
             tvMemberName.setText(breakdown.getParticipantName());
-            tvAmountPaid.setText("Paid: " + currencyFormat.format(breakdown.getAmountPaid()));
-            tvAmountOwed.setText("Owes: " + currencyFormat.format(breakdown.getAmountOwed()));
+            tvAmountPaid.setText("Paid: " + CurrencyUtils.formatAmount(breakdown.getAmountPaid(), context));
+            tvAmountOwed.setText("Owes: " + CurrencyUtils.formatAmount(breakdown.getAmountOwed(), context));
 
             double netBalance = breakdown.getNetBalance();
             if (netBalance > 0) {
-                tvNetBalance.setText("Owes " + currencyFormat.format(netBalance));
+                tvNetBalance.setText("Owes " + CurrencyUtils.formatAmount(netBalance, context));
                 tvNetBalance.setTextColor(ContextCompat.getColor(context, R.color.red));
             } else if (netBalance < 0) {
-                tvNetBalance.setText("Gets back " + currencyFormat.format(Math.abs(netBalance)));
+                tvNetBalance.setText("Gets back " + CurrencyUtils.formatAmount(Math.abs(netBalance), context));
                 tvNetBalance.setTextColor(ContextCompat.getColor(context, R.color.green));
             } else {
                 tvNetBalance.setText("Settled up");

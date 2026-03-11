@@ -5,6 +5,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -16,7 +18,9 @@ import com.example.expensetracker.R;
 import com.example.expensetracker.adapters.BalanceAdapter;
 import com.example.expensetracker.database.DatabaseHelper;
 import com.example.expensetracker.models.Member;
+import com.example.expensetracker.utils.CurrencyUtils;
 import com.example.expensetracker.utils.SMSHelper;
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,7 +68,6 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
     @Override
     public void onResume() {
         super.onResume();
-        // Refresh data when returning to this fragment
         loadBalances();
     }
 
@@ -86,19 +89,8 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
         recyclerViewBalances.setAdapter(balanceAdapter);
     }
 
-    // In BalancesFragment.java
-
     private void loadBalances() {
         try {
-            // Debug: Show current state before recalculation
-            // databaseHelper.debugBalanceCalculation(groupId);
-            
-            // // This is the only call you need now to recalculate everything
-            // databaseHelper.recalculateAllBalancesForGroup(groupId);
-            
-            // // Debug: Show state after recalculation
-            // databaseHelper.debugBalanceCalculation(groupId);
-
             members.clear();
             List<Member> groupMembers = databaseHelper.getMembersForGroup(groupId);
             if (groupMembers != null) {
@@ -106,7 +98,6 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
             }
             balanceAdapter.updateMembers(members);
 
-            // Update UI based on data
             if (members.isEmpty()) {
                 recyclerViewBalances.setVisibility(View.GONE);
                 emptyStateLayout.setVisibility(View.VISIBLE);
@@ -116,7 +107,6 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
             }
         } catch (Exception e) {
             e.printStackTrace();
-            // Show empty state if there's an error
             recyclerViewBalances.setVisibility(View.GONE);
             emptyStateLayout.setVisibility(View.VISIBLE);
         }
@@ -132,22 +122,30 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_person_expenses, null);
         builder.setView(dialogView);
         
-        // Initialize views
-        android.widget.TextView tvPersonName = dialogView.findViewById(R.id.tvPersonName);
-        android.widget.TextView tvTotalBalance = dialogView.findViewById(R.id.tvTotalBalance);
-        android.widget.TextView tvTotalOwed = dialogView.findViewById(R.id.tvTotalOwed);
-        android.widget.TextView tvTotalOwing = dialogView.findViewById(R.id.tvTotalOwing);
-        androidx.recyclerview.widget.RecyclerView recyclerViewExpenses = dialogView.findViewById(R.id.recyclerViewExpenses);
-        com.google.android.material.button.MaterialButton btnClose = dialogView.findViewById(R.id.btnClose);
-        com.google.android.material.button.MaterialButton btnSendReminder = dialogView.findViewById(R.id.btnSendReminder);
+        TextView tvPersonName = dialogView.findViewById(R.id.tvPersonName);
+        TextView tvTotalBalance = dialogView.findViewById(R.id.tvTotalBalance);
+        TextView tvTotalOwed = dialogView.findViewById(R.id.tvTotalOwed);
+        TextView tvTotalOwing = dialogView.findViewById(R.id.tvTotalOwing);
+        RecyclerView recyclerViewExpenses = dialogView.findViewById(R.id.recyclerViewExpenses);
+        MaterialButton btnClose = dialogView.findViewById(R.id.btnClose);
+        MaterialButton btnSendReminder = dialogView.findViewById(R.id.btnSendReminder);
         
-        // Set member data
         tvPersonName.setText(member.getMemberName());
-        tvTotalBalance.setText("Balance: $" + String.format("%.2f", member.getBalance()));
-        tvTotalOwed.setText("$" + String.format("%.2f", member.getTotalOwed()));
-        tvTotalOwing.setText("$" + String.format("%.2f", member.getTotalOwing()));
         
-        // Setup expenses list
+        double balance = member.getBalance();
+        String balanceStr;
+        if (balance > 0.009) {
+            balanceStr = "Status: Owes " + CurrencyUtils.formatAmount(balance, getContext());
+        } else if (balance < -0.009) {
+            balanceStr = "Status: Gets back " + CurrencyUtils.formatAmount(Math.abs(balance), getContext());
+        } else {
+            balanceStr = "Status: Settled up";
+        }
+        
+        tvTotalBalance.setText(balanceStr);
+        tvTotalOwed.setText("Owes: " + CurrencyUtils.formatAmount(member.getTotalOwed(), getContext()));
+        tvTotalOwing.setText("Owed to them: " + CurrencyUtils.formatAmount(member.getTotalOwing(), getContext()));
+        
         setupMemberExpenses(recyclerViewExpenses, member);
         
         android.app.AlertDialog dialog = builder.create();
@@ -161,14 +159,12 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
         dialog.show();
     }
 
-    private void setupMemberExpenses(androidx.recyclerview.widget.RecyclerView recyclerView, Member member) {
+    private void setupMemberExpenses(RecyclerView recyclerView, Member member) {
         try {
-            // Get expenses for this member
-            java.util.List<com.example.expensetracker.models.Expense> memberExpenses = 
+            List<com.example.expensetracker.models.Expense> memberExpenses = 
                 databaseHelper.getExpensesForGroup(groupId);
             
-            // Filter expenses where this member is involved
-            java.util.List<com.example.expensetracker.models.Expense> filteredExpenses = new java.util.ArrayList<>();
+            List<com.example.expensetracker.models.Expense> filteredExpenses = new ArrayList<>();
             if (memberExpenses != null) {
                 for (com.example.expensetracker.models.Expense expense : memberExpenses) {
                     if (expense != null && expense.getParticipants() != null && 
@@ -178,39 +174,35 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
                 }
             }
             
-            // Setup adapter
             com.example.expensetracker.adapters.ExpenseAdapter adapter = 
                 new com.example.expensetracker.adapters.ExpenseAdapter(getContext(), filteredExpenses);
-            recyclerView.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(getContext()));
+            recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
             recyclerView.setAdapter(adapter);
         } catch (Exception e) {
             e.printStackTrace();
-            // If there's an error, just show empty list
-            java.util.List<com.example.expensetracker.models.Expense> emptyList = new java.util.ArrayList<>();
+            List<com.example.expensetracker.models.Expense> emptyList = new ArrayList<>();
             com.example.expensetracker.adapters.ExpenseAdapter adapter = 
                 new com.example.expensetracker.adapters.ExpenseAdapter(getContext(), emptyList);
-            recyclerView.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(getContext()));
+            recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
             recyclerView.setAdapter(adapter);
         }
     }
     
     private void sendReminderToMember(Member member) {
         if (!smsHelper.hasSMSPermission()) {
-            android.widget.Toast.makeText(getContext(), "SMS permission not granted. Please enable SMS permission in app settings.", android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), "SMS permission not granted.", Toast.LENGTH_LONG).show();
             return;
         }
         
         if (member.getPhoneNumber() == null || member.getPhoneNumber().trim().isEmpty()) {
-            android.widget.Toast.makeText(getContext(), "No phone number available for " + member.getMemberName(), android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), "No phone number available for " + member.getMemberName(), Toast.LENGTH_LONG).show();
             return;
         }
         
-        // Create a list with just this member for the SMS helper
-        java.util.List<Member> singleMemberList = new java.util.ArrayList<>();
+        List<Member> singleMemberList = new ArrayList<>();
         singleMemberList.add(member);
         
-        // Send reminder to this specific member
         smsHelper.sendBalanceReminder(singleMemberList);
-        android.widget.Toast.makeText(getContext(), "Balance reminder sent to " + member.getMemberName() + " at " + member.getPhoneNumber(), android.widget.Toast.LENGTH_LONG).show();
+        Toast.makeText(getContext(), "Balance reminder sent to " + member.getMemberName(), Toast.LENGTH_SHORT).show();
     }
 }

@@ -11,15 +11,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.Settlement;
+import com.example.expensetracker.utils.CurrencyUtils;
 
-import java.text.DecimalFormat;
 import java.util.List;
 
 public class SettlementAdapter extends RecyclerView.Adapter<SettlementAdapter.SettlementViewHolder> {
     private Context context;
     private List<Settlement> settlements;
     private OnSettlementClickListener listener;
-    private DecimalFormat currencyFormat;
 
     public interface OnSettlementClickListener {
         void onSettlementClick(Settlement settlement);
@@ -29,7 +28,6 @@ public class SettlementAdapter extends RecyclerView.Adapter<SettlementAdapter.Se
         this.context = context;
         this.settlements = settlements;
         this.listener = listener;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     @NonNull
@@ -88,8 +86,9 @@ public class SettlementAdapter extends RecyclerView.Adapter<SettlementAdapter.Se
         }
 
         public void bind(Settlement settlement) {
-            tvSettlementDescription.setText(settlement.getSettlementDescription());
-            tvAmount.setText(currencyFormat.format(settlement.getAmount()));
+            String formattedAmount = CurrencyUtils.formatAmount(settlement.getAmount(), context);
+            tvSettlementDescription.setText(settlement.getFromMember() + " should pay " + settlement.getToMember() + " " + formattedAmount);
+            tvAmount.setText(formattedAmount);
             
             if (settlement.isSettled()) {
                 tvStatus.setText("Settled");

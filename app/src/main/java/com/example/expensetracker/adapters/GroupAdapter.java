@@ -14,14 +14,13 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.Group;
 
-import java.text.DecimalFormat;
+import com.example.expensetracker.utils.CurrencyUtils;
 import java.util.List;
 
 public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.GroupViewHolder> {
     private List<Group> groups;
     private Context context;
     private OnGroupClickListener listener;
-    private DecimalFormat currencyFormat;
 
     public interface OnGroupClickListener {
         void onGroupClick(Group group);
@@ -32,7 +31,6 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.GroupViewHol
     public GroupAdapter(Context context, List<Group> groups) {
         this.context = context;
         this.groups = groups;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     public void setOnGroupClickListener(OnGroupClickListener listener) {
@@ -118,7 +116,7 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.GroupViewHol
 
         public void bind(Group group) {
             tvGroupName.setText(group.getGroupName());
-            tvTotalExpenses.setText(currencyFormat.format(group.getTotalExpenses()));
+            tvTotalExpenses.setText(CurrencyUtils.formatAmount(group.getTotalExpenses(), context));
             tvDescription.setText(group.getDescription() != null ? group.getDescription() : "No description");
             tvMemberCount.setText(group.getMemberCount() + " members");
             tvCreatedDate.setText(group.getCreatedDate() != null ? group.getCreatedDate() : "Unknown date");

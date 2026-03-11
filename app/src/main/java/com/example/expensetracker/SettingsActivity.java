@@ -93,7 +93,7 @@ public class SettingsActivity extends AppCompatActivity {
         switchDarkMode.setChecked(darkMode);
         
         // Load currency and split settings
-        String currency = sharedPreferences.getString("currency", "USD ($)");
+        String currency = sharedPreferences.getString("currency", "INR (₹)");
         String defaultSplit = sharedPreferences.getString("default_split", "Equal");
         
         tvCurrency.setText(currency);
@@ -132,12 +132,10 @@ public class SettingsActivity extends AppCompatActivity {
         // Data management
         btnExportData.setOnClickListener(v -> {
             showToast("Export functionality coming soon!");
-            // TODO: Implement data export
         });
         
         btnImportData.setOnClickListener(v -> {
             showToast("Import functionality coming soon!");
-            // TODO: Implement data import
         });
         
         btnClearData.setOnClickListener(v -> showClearDataDialog());
@@ -150,8 +148,8 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showCurrencyDialog() {
-        String[] currencies = {"USD ($)", "EUR (€)", "GBP (£)", "INR (₹)", "CAD (C$)", "AUD (A$)"};
-        String currentCurrency = sharedPreferences.getString("currency", "USD ($)");
+        String[] currencies = {"INR (₹)", "USD ($)", "EUR (€)", "GBP (£)", "CAD (C$)", "AUD (A$)"};
+        String currentCurrency = sharedPreferences.getString("currency", "INR (₹)");
         
         androidx.appcompat.app.AlertDialog.Builder builder = new androidx.appcompat.app.AlertDialog.Builder(this);
         builder.setTitle("Select Currency")
@@ -161,6 +159,7 @@ public class SettingsActivity extends AppCompatActivity {
                     tvCurrency.setText(selectedCurrency);
                     showToast("Currency changed to " + selectedCurrency);
                     dialog.dismiss();
+                    // Optional: Broadcast currency change if needed
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -188,10 +187,8 @@ public class SettingsActivity extends AppCompatActivity {
         builder.setTitle("Clear All Data")
                 .setMessage("This will permanently delete all groups, expenses, and members. This action cannot be undone.")
                 .setPositiveButton("Clear All Data", (dialog, which) -> {
-                    // Clear all data
                     clearAllData();
                     showToast("All data has been cleared");
-                    // Return to home
                     Intent intent = new Intent(this, HomeActivity.class);
                     intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(intent);
@@ -202,13 +199,11 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void clearAllData() {
-        // Clear database
         com.example.expensetracker.database.DatabaseHelper dbHelper = new com.example.expensetracker.database.DatabaseHelper(this);
         dbHelper.clearAllData();
         dbHelper.close();
         
-        // Clear settings (except currency and split)
-        String currency = sharedPreferences.getString("currency", "USD ($)");
+        String currency = sharedPreferences.getString("currency", "INR (₹)");
         String defaultSplit = sharedPreferences.getString("default_split", "Equal");
         sharedPreferences.edit().clear().apply();
         sharedPreferences.edit()
@@ -218,13 +213,13 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private int getCurrencyIndex(String currency) {
-        String[] currencies = {"USD ($)", "EUR (€)", "GBP (£)", "INR (₹)", "CAD (C$)", "AUD (A$)"};
+        String[] currencies = {"INR (₹)", "USD ($)", "EUR (€)", "GBP (£)", "CAD (C$)", "AUD (A$)"};
         for (int i = 0; i < currencies.length; i++) {
             if (currencies[i].equals(currency)) {
                 return i;
             }
         }
-        return 0;
+        return 0; // Default to INR if not found
     }
 
     private int getSplitIndex(String split) {

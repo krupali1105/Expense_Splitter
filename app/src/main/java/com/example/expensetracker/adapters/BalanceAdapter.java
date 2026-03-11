@@ -12,14 +12,13 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.Member;
+import com.example.expensetracker.utils.CurrencyUtils;
 
-import java.text.DecimalFormat;
 import java.util.List;
 
 public class BalanceAdapter extends RecyclerView.Adapter<BalanceAdapter.BalanceViewHolder> {
     private List<Member> members;
     private Context context;
-    private DecimalFormat currencyFormat;
     private OnMemberClickListener listener;
 
     public interface OnMemberClickListener {
@@ -29,7 +28,6 @@ public class BalanceAdapter extends RecyclerView.Adapter<BalanceAdapter.BalanceV
     public BalanceAdapter(Context context, List<Member> members) {
         this.context = context;
         this.members = members;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     @NonNull
@@ -84,16 +82,16 @@ public class BalanceAdapter extends RecyclerView.Adapter<BalanceAdapter.BalanceV
 
         public void bind(Member member) {
             tvMemberName.setText(member.getMemberName());
-            tvTotalOwed.setText("Total owed: " + currencyFormat.format(member.getTotalOwed()));
-            tvTotalOwing.setText("Total owing: " + currencyFormat.format(member.getTotalOwing()));
+            tvTotalOwed.setText("Total owed: " + CurrencyUtils.formatAmount(member.getTotalOwed(), context));
+            tvTotalOwing.setText("Total owing: " + CurrencyUtils.formatAmount(member.getTotalOwing(), context));
 
             // Set balance text and color based on balance
             double balance = member.getBalance();
-            if (balance > 0) {
-                tvBalance.setText("Owes " + currencyFormat.format(balance));
+            if (balance > 0.01) {
+                tvBalance.setText("Owes " + CurrencyUtils.formatAmount(balance, context));
                 tvBalance.setTextColor(ContextCompat.getColor(context, R.color.red));
-            } else if (balance < 0) {
-                tvBalance.setText("Gets back " + currencyFormat.format(Math.abs(balance)));
+            } else if (balance < -0.01) {
+                tvBalance.setText("Gets back " + CurrencyUtils.formatAmount(Math.abs(balance), context));
                 tvBalance.setTextColor(ContextCompat.getColor(context, R.color.green));
             } else {
                 tvBalance.setText("Settled up");

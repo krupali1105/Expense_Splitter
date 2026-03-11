@@ -6,6 +6,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -17,6 +19,8 @@ import com.example.expensetracker.R;
 import com.example.expensetracker.adapters.ExpenseAdapter;
 import com.example.expensetracker.database.DatabaseHelper;
 import com.example.expensetracker.models.Expense;
+import com.example.expensetracker.utils.CurrencyUtils;
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,7 +68,6 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
     @Override
     public void onResume() {
         super.onResume();
-        // Refresh data when returning to this fragment
         loadExpenses();
     }
 
@@ -90,7 +93,6 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
         expenses.addAll(databaseHelper.getExpensesForGroup(groupId));
         expenseAdapter.updateExpenses(expenses);
 
-        // Update UI based on data
         if (expenses.isEmpty()) {
             recyclerViewExpenses.setVisibility(View.GONE);
             emptyStateLayout.setVisibility(View.VISIBLE);
@@ -110,46 +112,39 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_expense_detail, null);
         builder.setView(dialogView);
 
-        // Initialize views
-        android.widget.TextView tvExpenseName = dialogView.findViewById(R.id.tvExpenseName);
-        android.widget.TextView tvAmount = dialogView.findViewById(R.id.tvAmount);
-        android.widget.TextView tvPayer = dialogView.findViewById(R.id.tvPayer);
-        android.widget.TextView tvDate = dialogView.findViewById(R.id.tvDate);
-        android.widget.TextView tvCategory = dialogView.findViewById(R.id.tvCategory);
-        android.widget.TextView tvLocation = dialogView.findViewById(R.id.tvLocation);
-        android.widget.TextView tvSplitType = dialogView.findViewById(R.id.tvSplitType);
-        android.widget.TextView tvParticipants = dialogView.findViewById(R.id.tvParticipants);
-        androidx.recyclerview.widget.RecyclerView recyclerViewParticipants = dialogView
-                .findViewById(R.id.recyclerViewParticipants);
-        com.google.android.material.button.MaterialButton btnClose = dialogView.findViewById(R.id.btnClose);
-        com.google.android.material.button.MaterialButton btnEdit = dialogView.findViewById(R.id.btnEdit);
-        com.google.android.material.button.MaterialButton btnDelete = dialogView.findViewById(R.id.btnDelete);
+        TextView tvExpenseName = dialogView.findViewById(R.id.tvExpenseName);
+        TextView tvAmount = dialogView.findViewById(R.id.tvAmount);
+        TextView tvPayer = dialogView.findViewById(R.id.tvPayer);
+        TextView tvDate = dialogView.findViewById(R.id.tvDate);
+        TextView tvCategory = dialogView.findViewById(R.id.tvCategory);
+        TextView tvLocation = dialogView.findViewById(R.id.tvLocation);
+        TextView tvSplitType = dialogView.findViewById(R.id.tvSplitType);
+        TextView tvParticipants = dialogView.findViewById(R.id.tvParticipants);
+        RecyclerView recyclerViewParticipants = dialogView.findViewById(R.id.recyclerViewParticipants);
+        MaterialButton btnClose = dialogView.findViewById(R.id.btnClose);
+        MaterialButton btnEdit = dialogView.findViewById(R.id.btnEdit);
+        MaterialButton btnDelete = dialogView.findViewById(R.id.btnDelete);
 
-        // Set expense data
         tvExpenseName.setText(expense.getExpenseName());
-        tvAmount.setText("$" + String.format("%.2f", expense.getAmount()));
+        tvAmount.setText(CurrencyUtils.formatAmount(expense.getAmount(), getContext()));
         tvPayer.setText(expense.getPayer());
         tvDate.setText(expense.getDate());
         tvCategory.setText(expense.getCategory() != null ? expense.getCategory() : "General");
         tvLocation.setText(expense.getLocation() != null ? expense.getLocation() : "Not specified");
 
-        // Determine split type
         boolean isCustomSplit = expense.getParticipantAmounts() != null && !expense.getParticipantAmounts().isEmpty();
         tvSplitType.setText("Split Type: " + (isCustomSplit ? "Custom" : "Equal"));
         tvParticipants.setText("Participants: " + expense.getParticipants());
 
-        // Setup participant breakdown
         setupParticipantBreakdown(recyclerViewParticipants, expense);
 
         android.app.AlertDialog dialog = builder.create();
 
         btnClose.setOnClickListener(v -> dialog.dismiss());
-
         btnEdit.setOnClickListener(v -> {
             dialog.dismiss();
             editExpense(expense);
         });
-
         btnDelete.setOnClickListener(v -> {
             dialog.dismiss();
             showDeleteConfirmationDialog(expense);
@@ -158,11 +153,9 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
         dialog.show();
     }
 
-    private void setupParticipantBreakdown(androidx.recyclerview.widget.RecyclerView recyclerView, Expense expense) {
-        // Create participant breakdown data
-        java.util.List<com.example.expensetracker.models.ParticipantBreakdown> participantBreakdowns = new java.util.ArrayList<>();
+    private void setupParticipantBreakdown(RecyclerView recyclerView, Expense expense) {
+        List<com.example.expensetracker.models.ParticipantBreakdown> participantBreakdowns = new ArrayList<>();
 
-        // Handle both ", " and "," formats
         String[] participants = expense.getParticipants().contains(", ")
                 ? expense.getParticipants().split(", ")
                 : expense.getParticipants().split(",");
@@ -195,10 +188,9 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
                     participant, amountPaid, amount, netBalance));
         }
 
-        // Setup adapter
         com.example.expensetracker.adapters.ParticipantBreakdownAdapter adapter = new com.example.expensetracker.adapters.ParticipantBreakdownAdapter(
                 getContext(), participantBreakdowns);
-        recyclerView.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(getContext()));
+        recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
     }
 
@@ -225,13 +217,12 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
     private void deleteExpense(Expense expense) {
         try {
             databaseHelper.deleteExpense(expense.getExpenseId());
-            android.widget.Toast
-                    .makeText(getContext(), "Expense deleted successfully", android.widget.Toast.LENGTH_SHORT).show();
-            loadExpenses(); // Refresh the list
+            Toast.makeText(getContext(), "Expense deleted successfully", Toast.LENGTH_SHORT).show();
+            loadExpenses();
         } catch (Exception e) {
             e.printStackTrace();
-            android.widget.Toast.makeText(getContext(), "Error deleting expense: " + e.getMessage(),
-                    android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), "Error deleting expense: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
@@ -239,7 +230,6 @@ public class ExpensesFragment extends Fragment implements ExpenseAdapter.OnExpen
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 100 && resultCode == android.app.Activity.RESULT_OK) {
-            // Refresh expenses list after edit
             loadExpenses();
         }
     }

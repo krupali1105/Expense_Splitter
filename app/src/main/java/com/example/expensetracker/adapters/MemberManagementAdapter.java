@@ -14,14 +14,13 @@ import com.google.android.material.button.MaterialButton;
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.Member;
 
-import java.text.DecimalFormat;
+import com.example.expensetracker.utils.CurrencyUtils;
 import java.util.List;
 
 public class MemberManagementAdapter extends RecyclerView.Adapter<MemberManagementAdapter.MemberViewHolder> {
     private Context context;
     private List<Member> members;
     private OnMemberClickListener listener;
-    private DecimalFormat currencyFormat;
 
     public interface OnMemberClickListener {
         void onMemberClick(Member member);
@@ -33,7 +32,6 @@ public class MemberManagementAdapter extends RecyclerView.Adapter<MemberManageme
         this.context = context;
         this.members = members;
         this.listener = listener;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     @NonNull
@@ -115,18 +113,18 @@ public class MemberManagementAdapter extends RecyclerView.Adapter<MemberManageme
             
             double balance = member.getBalance();
             if (balance > 0) {
-                tvBalance.setText("Owes " + currencyFormat.format(balance));
+                tvBalance.setText("Owes " + CurrencyUtils.formatAmount(balance, context));
                 tvBalance.setTextColor(context.getResources().getColor(R.color.red));
             } else if (balance < 0) {
-                tvBalance.setText("Gets back " + currencyFormat.format(Math.abs(balance)));
+                tvBalance.setText("Gets back " + CurrencyUtils.formatAmount(Math.abs(balance), context));
                 tvBalance.setTextColor(context.getResources().getColor(R.color.green));
             } else {
                 tvBalance.setText("Settled up");
                 tvBalance.setTextColor(context.getResources().getColor(R.color.gray));
             }
             
-            tvTotalOwed.setText("Owed: " + currencyFormat.format(member.getTotalOwed()));
-            tvTotalOwing.setText("Owing: " + currencyFormat.format(member.getTotalOwing()));
+            tvTotalOwed.setText("Owed: " + CurrencyUtils.formatAmount(member.getTotalOwed(), context));
+            tvTotalOwing.setText("Owing: " + CurrencyUtils.formatAmount(member.getTotalOwing(), context));
         }
     }
 }

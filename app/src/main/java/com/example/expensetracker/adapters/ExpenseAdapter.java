@@ -11,15 +11,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.expensetracker.R;
 import com.example.expensetracker.models.Expense;
+import com.example.expensetracker.utils.CurrencyUtils;
 
-import java.text.DecimalFormat;
 import java.util.List;
 
 public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ExpenseViewHolder> {
     private List<Expense> expenses;
     private Context context;
     private OnExpenseClickListener listener;
-    private DecimalFormat currencyFormat;
 
     public interface OnExpenseClickListener {
         void onExpenseClick(Expense expense);
@@ -28,7 +27,6 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ExpenseV
     public ExpenseAdapter(Context context, List<Expense> expenses) {
         this.context = context;
         this.expenses = expenses;
-        this.currencyFormat = new DecimalFormat("$#,##0.00");
     }
 
     public void setOnExpenseClickListener(OnExpenseClickListener listener) {
@@ -87,7 +85,7 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ExpenseV
 
         public void bind(Expense expense) {
             tvExpenseName.setText(expense.getExpenseName());
-            tvAmount.setText(currencyFormat.format(expense.getAmount()));
+            tvAmount.setText(CurrencyUtils.formatAmount(expense.getAmount(), context));
             tvPayer.setText("Paid by: " + expense.getPayer());
             tvDate.setText(expense.getDate());
             tvCategory.setText(expense.getCategory() != null ? expense.getCategory() : "General");

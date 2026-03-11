@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.expensetracker.adapters.GroupAdapter;
 import com.example.expensetracker.database.DatabaseHelper;
 import com.example.expensetracker.models.Group;
+import com.example.expensetracker.utils.CurrencyUtils;
 import com.example.expensetracker.utils.NotificationHelper;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
@@ -67,14 +68,12 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
     @Override
     protected void onStart() {
         super.onStart();
-        // Refresh data when returning to this activity
         loadGroups();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        // Save any pending data
         if (databaseHelper != null) {
             databaseHelper.close();
         }
@@ -109,7 +108,6 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
         databaseHelper = new DatabaseHelper(this);
         notificationHelper = new NotificationHelper(this);
         
-        // Create sample data if this is the first time
         if (sharedPreferences.getBoolean("first_time", true)) {
             createSampleData();
             sharedPreferences.edit().putBoolean("first_time", false).apply();
@@ -133,11 +131,10 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
         groups.addAll(databaseHelper.getAllGroups());
         groupAdapter.updateGroups(groups);
         
-        // Update UI based on data
         if (groups.isEmpty()) {
             recyclerViewGroups.setVisibility(View.GONE);
             emptyStateLayout.setVisibility(View.VISIBLE);
-            tvTotalBalance.setText("Total Balance: $0.00");
+            tvTotalBalance.setText("Total Balance: " + CurrencyUtils.formatAmount(0.00, this));
             tvGroupCount.setText("0 groups");
         } else {
             recyclerViewGroups.setVisibility(View.VISIBLE);
@@ -152,7 +149,7 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
         for (Group group : groups) {
             totalBalance += group.getTotalExpenses();
         }
-        tvTotalBalance.setText(String.format("Total Balance: $%.2f", totalBalance));
+        tvTotalBalance.setText("Total Balance: " + CurrencyUtils.formatAmount(totalBalance, this));
     }
 
     private void showAddGroupDialog() {
@@ -206,30 +203,25 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
     }
 
     private void createSampleData() {
-        // Create a sample group
         Group sampleGroup = new Group();
-        sampleGroup.setGroupName("Trip to Paris");
-        sampleGroup.setDescription("Weekend trip with friends");
+        sampleGroup.setGroupName("Trip to Goa");
+        sampleGroup.setDescription("Friends trip to Goa");
         sampleGroup.setCreatedDate(new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date()));
         databaseHelper.addGroup(sampleGroup);
         
-        // Add some sample members
         com.example.expensetracker.models.Member member1 = new com.example.expensetracker.models.Member();
         member1.setGroupId(1);
-        member1.setMemberName("Alice");
-        member1.setEmail("alice@example.com");
+        member1.setMemberName("Bhavin");
         databaseHelper.addMember(member1);
         
         com.example.expensetracker.models.Member member2 = new com.example.expensetracker.models.Member();
         member2.setGroupId(1);
-        member2.setMemberName("Bob");
-        member2.setEmail("bob@example.com");
+        member2.setMemberName("Krupali");
         databaseHelper.addMember(member2);
         
         com.example.expensetracker.models.Member member3 = new com.example.expensetracker.models.Member();
         member3.setGroupId(1);
-        member3.setMemberName("Charlie");
-        member3.setEmail("charlie@example.com");
+        member3.setMemberName("Vinit");
         databaseHelper.addMember(member3);
     }
 
@@ -273,7 +265,6 @@ public class HomeActivity extends AppCompatActivity implements GroupAdapter.OnGr
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 1001 && resultCode == RESULT_OK) {
-            // Group was updated, refresh the list
             loadGroups();
         }
     }

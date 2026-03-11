@@ -89,7 +89,7 @@
                     android:hint="Amount"
                     app:boxStrokeColor="@color/purple_500"
                     app:hintTextColor="@color/purple_500"
-                    app:prefixText="$">
+                    app:prefixText="₹">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etAmount"
