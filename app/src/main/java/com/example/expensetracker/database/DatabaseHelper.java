@@ -13,17 +13,14 @@ import com.example.expensetracker.models.Member;
 import com.example.expensetracker.models.Settlement;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String TAG = "DatabaseHelper";
     private static final String DATABASE_NAME = "expense_tracker.db";
-    private static final int DATABASE_VERSION = 4;
-
-    // Utility method to round values to 2 decimal places
-    private double roundToTwoDecimals(double value) {
-        return Math.round(value * 100.0) / 100.0;
-    }
+    private static final int DATABASE_VERSION = 6;
 
     // Table names
     private static final String TABLE_GROUPS = "groups";
@@ -31,13 +28,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String TABLE_MEMBERS = "members";
     private static final String TABLE_SETTLEMENTS = "settlements";
 
-    // Groups table columns
+    // Column names
     private static final String COLUMN_GROUP_ID = "group_id";
     private static final String COLUMN_GROUP_NAME = "group_name";
     private static final String COLUMN_GROUP_DESCRIPTION = "description";
     private static final String COLUMN_CREATED_DATE = "created_date";
 
-    // Expenses table columns
     private static final String COLUMN_EXPENSE_ID = "expense_id";
     private static final String COLUMN_EXPENSE_NAME = "expense_name";
     private static final String COLUMN_AMOUNT = "amount";
@@ -50,17 +46,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String COLUMN_LOCATION = "location";
     private static final String COLUMN_LATITUDE = "latitude";
     private static final String COLUMN_LONGITUDE = "longitude";
+    private static final String COLUMN_PAYER_ID = "payer_id";
+    private static final String COLUMN_PARTICIPANT_IDS = "participant_ids";
 
-    // Members table columns
     private static final String COLUMN_MEMBER_ID = "member_id";
     private static final String COLUMN_MEMBER_NAME = "member_name";
     private static final String COLUMN_EMAIL = "email";
     private static final String COLUMN_PHONE_NUMBER = "phone_number";
-    private static final String COLUMN_TOTAL_OWED = "total_owed";
-    private static final String COLUMN_TOTAL_OWING = "total_owing";
-    private static final String COLUMN_BALANCE = "balance";
+    private static final String COLUMN_TOTAL_OWED = "total_owed";   // Sum of money this member PAID
+    private static final String COLUMN_TOTAL_OWING = "total_owing"; // Sum of money that was this member's SHARE
+    private static final String COLUMN_BALANCE = "balance";         // Net = Total Owed - Total Owing (Positive = gets back, Negative = owes)
 
-    // Settlements table columns
     private static final String COLUMN_SETTLEMENT_ID = "settlement_id";
     private static final String COLUMN_FROM_MEMBER = "from_member";
     private static final String COLUMN_TO_MEMBER = "to_member";
@@ -68,57 +64,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String COLUMN_TO_MEMBER_ID = "to_member_id";
     private static final String COLUMN_SETTLEMENT_AMOUNT = "settlement_amount";
     private static final String COLUMN_IS_SETTLED = "is_settled";
-    private static final String COLUMN_SETTLEMENT_DATE = "settlement_date";
-
-    // Create table statements
-    private static final String CREATE_TABLE_GROUPS = "CREATE TABLE " + TABLE_GROUPS + "("
-            + COLUMN_GROUP_ID + " INTEGER PRIMARY KEY AUTOINCREMENT,"
-            + COLUMN_GROUP_NAME + " TEXT NOT NULL,"
-            + COLUMN_GROUP_DESCRIPTION + " TEXT,"
-            + COLUMN_CREATED_DATE + " TEXT"
-            + ")";
-
-    private static final String CREATE_TABLE_EXPENSES = "CREATE TABLE " + TABLE_EXPENSES + "("
-            + COLUMN_EXPENSE_ID + " INTEGER PRIMARY KEY AUTOINCREMENT,"
-            + COLUMN_GROUP_ID + " INTEGER NOT NULL,"
-            + COLUMN_EXPENSE_NAME + " TEXT NOT NULL,"
-            + COLUMN_AMOUNT + " REAL NOT NULL,"
-            + COLUMN_PAYER + " TEXT NOT NULL,"
-            + COLUMN_PARTICIPANTS + " TEXT NOT NULL,"
-            + COLUMN_PARTICIPANT_AMOUNTS + " TEXT,"
-            + COLUMN_DATE + " TEXT NOT NULL,"
-            + COLUMN_DESCRIPTION + " TEXT,"
-            + COLUMN_CATEGORY + " TEXT,"
-            + COLUMN_LOCATION + " TEXT,"
-            + COLUMN_LATITUDE + " REAL,"
-            + COLUMN_LONGITUDE + " REAL,"
-            + "FOREIGN KEY(" + COLUMN_GROUP_ID + ") REFERENCES " + TABLE_GROUPS + "(" + COLUMN_GROUP_ID + ")"
-            + ")";
-
-    private static final String CREATE_TABLE_MEMBERS = "CREATE TABLE " + TABLE_MEMBERS + "("
-            + COLUMN_MEMBER_ID + " INTEGER PRIMARY KEY AUTOINCREMENT,"
-            + COLUMN_GROUP_ID + " INTEGER NOT NULL,"
-            + COLUMN_MEMBER_NAME + " TEXT NOT NULL,"
-            + COLUMN_EMAIL + " TEXT,"
-            + COLUMN_PHONE_NUMBER + " TEXT,"
-            + COLUMN_TOTAL_OWED + " REAL DEFAULT 0,"
-            + COLUMN_TOTAL_OWING + " REAL DEFAULT 0,"
-            + COLUMN_BALANCE + " REAL DEFAULT 0,"
-            + "FOREIGN KEY(" + COLUMN_GROUP_ID + ") REFERENCES " + TABLE_GROUPS + "(" + COLUMN_GROUP_ID + ")"
-            + ")";
-
-    private static final String CREATE_TABLE_SETTLEMENTS = "CREATE TABLE " + TABLE_SETTLEMENTS + "("
-            + COLUMN_SETTLEMENT_ID + " INTEGER PRIMARY KEY AUTOINCREMENT,"
-            + COLUMN_GROUP_ID + " INTEGER NOT NULL,"
-            + COLUMN_FROM_MEMBER + " TEXT NOT NULL,"
-            + COLUMN_TO_MEMBER + " TEXT NOT NULL,"
-            + COLUMN_FROM_MEMBER_ID + " INTEGER NOT NULL,"
-            + COLUMN_TO_MEMBER_ID + " INTEGER NOT NULL,"
-            + COLUMN_SETTLEMENT_AMOUNT + " REAL NOT NULL,"
-            + COLUMN_IS_SETTLED + " INTEGER DEFAULT 0,"
-            + COLUMN_SETTLEMENT_DATE + " TEXT,"
-            + "FOREIGN KEY(" + COLUMN_GROUP_ID + ") REFERENCES " + TABLE_GROUPS + "(" + COLUMN_GROUP_ID + ")"
-            + ")";
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -126,63 +71,224 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL(CREATE_TABLE_GROUPS);
-        db.execSQL(CREATE_TABLE_EXPENSES);
-        db.execSQL(CREATE_TABLE_MEMBERS);
-        db.execSQL(CREATE_TABLE_SETTLEMENTS);
-        Log.d(TAG, "Database tables created");
+        db.execSQL("CREATE TABLE " + TABLE_GROUPS + "(" + COLUMN_GROUP_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," + COLUMN_GROUP_NAME + " TEXT NOT NULL," + COLUMN_GROUP_DESCRIPTION + " TEXT," + COLUMN_CREATED_DATE + " TEXT)");
+        db.execSQL("CREATE TABLE " + TABLE_EXPENSES + "(" + COLUMN_EXPENSE_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," + COLUMN_GROUP_ID + " INTEGER NOT NULL," + COLUMN_EXPENSE_NAME + " TEXT NOT NULL," + COLUMN_AMOUNT + " REAL NOT NULL," + COLUMN_PAYER + " TEXT NOT NULL," + COLUMN_PARTICIPANTS + " TEXT NOT NULL," + COLUMN_PARTICIPANT_AMOUNTS + " TEXT," + COLUMN_DATE + " TEXT NOT NULL," + COLUMN_DESCRIPTION + " TEXT," + COLUMN_CATEGORY + " TEXT," + COLUMN_LOCATION + " TEXT," + COLUMN_LATITUDE + " REAL," + COLUMN_LONGITUDE + " REAL," + COLUMN_PAYER_ID + " INTEGER," + COLUMN_PARTICIPANT_IDS + " TEXT)");
+        db.execSQL("CREATE TABLE " + TABLE_MEMBERS + "(" + COLUMN_MEMBER_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," + COLUMN_GROUP_ID + " INTEGER NOT NULL," + COLUMN_MEMBER_NAME + " TEXT NOT NULL," + COLUMN_EMAIL + " TEXT," + COLUMN_PHONE_NUMBER + " TEXT," + COLUMN_TOTAL_OWED + " REAL DEFAULT 0," + COLUMN_TOTAL_OWING + " REAL DEFAULT 0," + COLUMN_BALANCE + " REAL DEFAULT 0)");
+        db.execSQL("CREATE TABLE " + TABLE_SETTLEMENTS + "(" + COLUMN_SETTLEMENT_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," + COLUMN_GROUP_ID + " INTEGER NOT NULL," + COLUMN_FROM_MEMBER + " TEXT NOT NULL," + COLUMN_TO_MEMBER + " TEXT NOT NULL," + COLUMN_FROM_MEMBER_ID + " INTEGER NOT NULL," + COLUMN_TO_MEMBER_ID + " INTEGER NOT NULL," + COLUMN_SETTLEMENT_AMOUNT + " REAL NOT NULL," + COLUMN_IS_SETTLED + " INTEGER DEFAULT 0)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE " + TABLE_EXPENSES + " ADD COLUMN " + COLUMN_PARTICIPANT_AMOUNTS + " TEXT");
-            db.execSQL("ALTER TABLE " + TABLE_EXPENSES + " ADD COLUMN " + COLUMN_LOCATION + " TEXT");
-            db.execSQL("ALTER TABLE " + TABLE_EXPENSES + " ADD COLUMN " + COLUMN_LATITUDE + " REAL");
-            db.execSQL("ALTER TABLE " + TABLE_EXPENSES + " ADD COLUMN " + COLUMN_LONGITUDE + " REAL");
-        }
-        if (oldVersion < 3) {
-            db.execSQL("ALTER TABLE " + TABLE_MEMBERS + " ADD COLUMN " + COLUMN_PHONE_NUMBER + " TEXT");
-        }
         if (oldVersion < 4) {
-            db.execSQL(CREATE_TABLE_SETTLEMENTS);
+            db.execSQL("DROP TABLE IF EXISTS " + TABLE_SETTLEMENTS);
+            db.execSQL("CREATE TABLE " + TABLE_SETTLEMENTS + "(" + COLUMN_SETTLEMENT_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," + COLUMN_GROUP_ID + " INTEGER NOT NULL," + COLUMN_FROM_MEMBER + " TEXT NOT NULL," + COLUMN_TO_MEMBER + " TEXT NOT NULL," + COLUMN_FROM_MEMBER_ID + " INTEGER NOT NULL," + COLUMN_TO_MEMBER_ID + " INTEGER NOT NULL," + COLUMN_SETTLEMENT_AMOUNT + " REAL NOT NULL," + COLUMN_IS_SETTLED + " INTEGER DEFAULT 0)");
+        }
+        
+        if (oldVersion < 5) {
+            // Ensure all columns exist in TABLE_EXPENSES
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_PARTICIPANT_AMOUNTS, "TEXT");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_DESCRIPTION, "TEXT");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_CATEGORY, "TEXT");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_LOCATION, "TEXT");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_LATITUDE, "REAL");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_LONGITUDE, "REAL");
+        }
+
+        if (oldVersion < 6) {
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_PAYER_ID, "INTEGER");
+            addColumnIfNotExists(db, TABLE_EXPENSES, COLUMN_PARTICIPANT_IDS, "TEXT");
+            migrateToIdBasedExpenses(db);
         }
     }
 
-    // Group CRUD operations
+    private void migrateToIdBasedExpenses(SQLiteDatabase db) {
+        // Migration logic to populate payer_id and participant_ids from names
+        Cursor expenseCursor = db.query(TABLE_EXPENSES, null, null, null, null, null, null);
+        if (expenseCursor.moveToFirst()) {
+            do {
+                int expenseId = expenseCursor.getInt(expenseCursor.getColumnIndexOrThrow(COLUMN_EXPENSE_ID));
+                int groupId = expenseCursor.getInt(expenseCursor.getColumnIndexOrThrow(COLUMN_GROUP_ID));
+                String payerName = expenseCursor.getString(expenseCursor.getColumnIndexOrThrow(COLUMN_PAYER));
+                String participantNames = expenseCursor.getString(expenseCursor.getColumnIndexOrThrow(COLUMN_PARTICIPANTS));
+
+                // Find Payer ID
+                int payerId = -1;
+                Cursor memberCursor = db.query(TABLE_MEMBERS, new String[]{COLUMN_MEMBER_ID}, 
+                        COLUMN_GROUP_ID + "=? AND " + COLUMN_MEMBER_NAME + "=?", 
+                        new String[]{String.valueOf(groupId), payerName}, null, null, null);
+                if (memberCursor.moveToFirst()) {
+                    payerId = memberCursor.getInt(0);
+                }
+                memberCursor.close();
+
+                // Find Participant IDs
+                List<String> participantIdsList = new ArrayList<>();
+                String[] names = participantNames.contains(", ") ? participantNames.split(", ") : participantNames.split(",");
+                for (String name : names) {
+                    Cursor pCursor = db.query(TABLE_MEMBERS, new String[]{COLUMN_MEMBER_ID}, 
+                            COLUMN_GROUP_ID + "=? AND " + COLUMN_MEMBER_NAME + "=?", 
+                            new String[]{String.valueOf(groupId), name.trim()}, null, null, null);
+                    if (pCursor.moveToFirst()) {
+                        participantIdsList.add(String.valueOf(pCursor.getInt(0)));
+                    }
+                    pCursor.close();
+                }
+                String participantIds = String.join(", ", participantIdsList);
+
+                // Update expense row
+                ContentValues values = new ContentValues();
+                if (payerId != -1) values.put(COLUMN_PAYER_ID, payerId);
+                values.put(COLUMN_PARTICIPANT_IDS, participantIds);
+                db.update(TABLE_EXPENSES, values, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(expenseId)});
+
+            } while (expenseCursor.moveToNext());
+        }
+        expenseCursor.close();
+    }
+
+    private void addColumnIfNotExists(SQLiteDatabase db, String tableName, String columnName, String columnType) {
+        try {
+            db.execSQL("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnType);
+        } catch (Exception e) {
+            Log.d(TAG, "Column " + columnName + " already exists in " + tableName + " or error: " + e.getMessage());
+        }
+    }
+
+    private double round(double val) {
+        return Math.round(val * 100.0) / 100.0;
+    }
+
+    public void recalculateAllBalancesForGroup(int groupId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        
+        // 1. Map to track totals in memory using IDs
+        Map<Integer, Double> totalPaidByMember = new HashMap<>(); 
+        Map<Integer, Double> totalShareOfMember = new HashMap<>();   
+        
+        List<Member> members = getMembersForGroup(groupId);
+        for (Member m : members) {
+            totalPaidByMember.put(m.getMemberId(), 0.0);
+            totalShareOfMember.put(m.getMemberId(), 0.0);
+        }
+ 
+        // 2. Process each expense
+        List<Expense> expenses = getExpensesForGroup(groupId);
+        for (Expense e : expenses) {
+            int payerId = e.getPayerId();
+            double totalAmount = e.getAmount();
+            
+            // Track how much was paid by whom
+            if (totalPaidByMember.containsKey(payerId)) {
+                totalPaidByMember.put(payerId, totalPaidByMember.get(payerId) + totalAmount);
+            }
+ 
+            // Track share of each participant
+            if (e.getParticipantIds() != null && !e.getParticipantIds().isEmpty()) {
+                String[] participantIdsArr = e.getParticipantIds().contains(", ") 
+                                          ? e.getParticipantIds().split(", ") 
+                                          : e.getParticipantIds().split(",");
+                String[] customAmounts = (e.getParticipantAmounts() != null && !e.getParticipantAmounts().isEmpty()) 
+                                         ? (e.getParticipantAmounts().contains(", ") 
+                                            ? e.getParticipantAmounts().split(", ") 
+                                            : e.getParticipantAmounts().split(",")) 
+                                         : null;
+ 
+                for (int i = 0; i < participantIdsArr.length; i++) {
+                    try {
+                        int pId = Integer.parseInt(participantIdsArr[i].trim());
+                        double share = (customAmounts != null && i < customAmounts.length) 
+                                       ? Double.parseDouble(customAmounts[i].trim()) 
+                                       : totalAmount / participantIdsArr.length;
+                        
+                        if (totalShareOfMember.containsKey(pId)) {
+                            totalShareOfMember.put(pId, totalShareOfMember.get(pId) + share);
+                        }
+                    } catch (NumberFormatException ex) {
+                        Log.e(TAG, "Error parsing participant ID: " + participantIdsArr[i], ex);
+                    }
+                }
+            } else {
+                // Fallback to names if IDs are missing (for safety, though migration should have handled it)
+                String payer = e.getPayer();
+                String[] participants = e.getParticipants().split(", ");
+                String[] customAmounts = (e.getParticipantAmounts() != null && !e.getParticipantAmounts().isEmpty()) 
+                                         ? e.getParticipantAmounts().split(", ") : null;
+                
+                // Track share of each participant via name-to-id lookup
+                for (int i = 0; i < participants.length; i++) {
+                    String pName = participants[i].trim();
+                    double share = (customAmounts != null && i < customAmounts.length) 
+                                   ? Double.parseDouble(customAmounts[i]) 
+                                   : totalAmount / participants.length;
+                    
+                    for (Member m : members) {
+                        if (m.getMemberName().equalsIgnoreCase(pName)) {
+                            totalShareOfMember.put(m.getMemberId(), totalShareOfMember.get(m.getMemberId()) + share);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+ 
+        // 3. Update database
+        for (Member m : members) {
+            int id = m.getMemberId();
+            double paid = round(totalPaidByMember.containsKey(id) ? totalPaidByMember.get(id) : 0.0);
+            double share = round(totalShareOfMember.containsKey(id) ? totalShareOfMember.get(id) : 0.0);
+            double balance = round(paid - share); // Positive = they are owed, Negative = they owe
+ 
+            ContentValues values = new ContentValues();
+            values.put(COLUMN_TOTAL_OWED, paid);
+            values.put(COLUMN_TOTAL_OWING, share);
+            values.put(COLUMN_BALANCE, balance);
+            db.update(TABLE_MEMBERS, values, COLUMN_MEMBER_ID + "=?", new String[]{String.valueOf(id)});
+            Log.d(TAG, m.getMemberName() + " -> Paid: " + paid + ", Share: " + share + ", Net: " + balance);
+        }
+        db.close();
+    }
+
     public long addGroup(Group group) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(COLUMN_GROUP_NAME, group.getGroupName());
         values.put(COLUMN_GROUP_DESCRIPTION, group.getDescription());
         values.put(COLUMN_CREATED_DATE, group.getCreatedDate());
-
         long id = db.insert(TABLE_GROUPS, null, values);
         db.close();
         return id;
     }
 
+    public Group getGroup(int id) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_GROUPS, null, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(id)}, null, null, null);
+        Group g = null;
+        if (c.moveToFirst()) {
+            g = new Group();
+            g.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+            g.setGroupName(c.getString(c.getColumnIndexOrThrow(COLUMN_GROUP_NAME)));
+            g.setDescription(c.getString(c.getColumnIndexOrThrow(COLUMN_GROUP_DESCRIPTION)));
+            g.setCreatedDate(c.getString(c.getColumnIndexOrThrow(COLUMN_CREATED_DATE)));
+        }
+        c.close();
+        db.close();
+        return g;
+    }
+
     public List<Group> getAllGroups() {
         List<Group> groups = new ArrayList<>();
-        String selectQuery = "SELECT * FROM " + TABLE_GROUPS + " ORDER BY " + COLUMN_CREATED_DATE + " DESC";
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(selectQuery, null);
-
+        Cursor cursor = db.rawQuery("SELECT * FROM " + TABLE_GROUPS + " ORDER BY " + COLUMN_CREATED_DATE + " DESC", null);
         if (cursor.moveToFirst()) {
             do {
-                Group group = new Group();
-                group.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
-                group.setGroupName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_NAME)));
-                group.setDescription(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_DESCRIPTION)));
-                group.setCreatedDate(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CREATED_DATE)));
-
-                double totalExpenses = getTotalExpensesForGroup(group.getGroupId());
-                group.setTotalExpenses(totalExpenses);
-
-                int memberCount = getMemberCountForGroup(group.getGroupId());
-                group.setMemberCount(memberCount);
-
-                groups.add(group);
+                Group g = new Group();
+                g.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                g.setGroupName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_NAME)));
+                g.setDescription(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_DESCRIPTION)));
+                g.setCreatedDate(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CREATED_DATE)));
+                g.setTotalExpenses(getTotalExpensesForGroup(g.getGroupId()));
+                g.setMemberCount(getMemberCountForGroup(g.getGroupId()));
+                groups.add(g);
             } while (cursor.moveToNext());
         }
         cursor.close();
@@ -190,241 +296,101 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return groups;
     }
 
-    public Group getGroup(int groupId) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.query(TABLE_GROUPS, null, COLUMN_GROUP_ID + "=?",
-                new String[] { String.valueOf(groupId) }, null, null, null);
-
-        Group group = null;
-        if (cursor.moveToFirst()) {
-            group = new Group();
-            group.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
-            group.setGroupName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_NAME)));
-            group.setDescription(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_GROUP_DESCRIPTION)));
-            group.setCreatedDate(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CREATED_DATE)));
-        }
-        cursor.close();
-        db.close();
-        return group;
-    }
-
     public boolean updateGroup(Group group) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(COLUMN_GROUP_NAME, group.getGroupName());
         values.put(COLUMN_GROUP_DESCRIPTION, group.getDescription());
-
-        int result = db.update(TABLE_GROUPS, values, COLUMN_GROUP_ID + "=?",
-                new String[] { String.valueOf(group.getGroupId()) });
+        int result = db.update(TABLE_GROUPS, values, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(group.getGroupId())});
         db.close();
         return result > 0;
     }
 
     public boolean deleteGroup(int groupId) {
         SQLiteDatabase db = this.getWritableDatabase();
-        db.delete(TABLE_EXPENSES, COLUMN_GROUP_ID + "=?", new String[] { String.valueOf(groupId) });
-        db.delete(TABLE_MEMBERS, COLUMN_GROUP_ID + "=?", new String[] { String.valueOf(groupId) });
-        int result = db.delete(TABLE_GROUPS, COLUMN_GROUP_ID + "=?", new String[] { String.valueOf(groupId) });
+        db.delete(TABLE_EXPENSES, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(groupId)});
+        db.delete(TABLE_MEMBERS, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(groupId)});
+        db.delete(TABLE_SETTLEMENTS, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(groupId)});
+        int result = db.delete(TABLE_GROUPS, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(groupId)});
         db.close();
         return result > 0;
     }
 
-    // Expense CRUD operations
-    public long addExpense(Expense expense) {
-        try {
-            SQLiteDatabase db = this.getWritableDatabase();
-            ContentValues values = new ContentValues();
-            values.put(COLUMN_GROUP_ID, expense.getGroupId());
-            values.put(COLUMN_EXPENSE_NAME, expense.getExpenseName());
-            values.put(COLUMN_AMOUNT, expense.getAmount());
-            values.put(COLUMN_PAYER, expense.getPayer());
-            values.put(COLUMN_PARTICIPANTS, expense.getParticipants());
-            values.put(COLUMN_PARTICIPANT_AMOUNTS, expense.getParticipantAmounts());
-            values.put(COLUMN_DATE, expense.getDate());
-            values.put(COLUMN_DESCRIPTION, expense.getDescription());
-            values.put(COLUMN_CATEGORY, expense.getCategory());
-            values.put(COLUMN_LOCATION, expense.getLocation());
-            values.put(COLUMN_LATITUDE, expense.getLatitude());
-            values.put(COLUMN_LONGITUDE, expense.getLongitude());
-
-            long id = db.insert(TABLE_EXPENSES, null, values);
-            db.close();
-
-            recalculateAllBalancesForGroup(expense.getGroupId());
-            return id;
-        } catch (Exception e) {
-            e.printStackTrace();
-            return -1;
-        }
-    }
-
-    public List<Expense> getExpensesForGroup(int groupId) {
-        List<Expense> expenses = new ArrayList<>();
-        String selectQuery = "SELECT * FROM " + TABLE_EXPENSES + " WHERE " + COLUMN_GROUP_ID + "=? ORDER BY "
-                + COLUMN_DATE + " DESC";
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(selectQuery, new String[] { String.valueOf(groupId) });
-
-        if (cursor.moveToFirst()) {
-            do {
-                Expense expense = new Expense();
-                expense.setExpenseId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
-                expense.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
-                expense.setExpenseName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
-                expense.setAmount(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_AMOUNT)));
-                expense.setPayer(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PAYER)));
-                expense.setParticipants(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
-                expense.setParticipantAmounts(
-                        cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
-                expense.setDate(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DATE)));
-                expense.setDescription(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
-                expense.setCategory(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CATEGORY)));
-                expense.setLocation(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_LOCATION)));
-                expense.setLatitude(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_LATITUDE)));
-                expense.setLongitude(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_LONGITUDE)));
-                expenses.add(expense);
-            } while (cursor.moveToNext());
-        }
-        cursor.close();
-        return expenses;
-    }
-
-    public Expense getExpenseById(int expenseId) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.query(TABLE_EXPENSES, null, COLUMN_EXPENSE_ID + "=?",
-                new String[] { String.valueOf(expenseId) }, null, null, null);
-
-        Expense expense = null;
-        if (cursor.moveToFirst()) {
-            expense = new Expense();
-            expense.setExpenseId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
-            expense.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
-            expense.setExpenseName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
-            expense.setAmount(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_AMOUNT)));
-            expense.setPayer(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PAYER)));
-            expense.setParticipants(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
-            expense.setParticipantAmounts(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
-            expense.setDate(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DATE)));
-            expense.setDescription(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
-            expense.setCategory(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CATEGORY)));
-            expense.setLocation(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_LOCATION)));
-            expense.setLatitude(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_LATITUDE)));
-            expense.setLongitude(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_LONGITUDE)));
-        }
-        cursor.close();
-        db.close();
-        return expense;
-    }
-
-    public int updateExpense(Expense expense) {
+    public long addExpense(Expense e) {
         SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_EXPENSE_NAME, expense.getExpenseName());
-        values.put(COLUMN_AMOUNT, expense.getAmount());
-        values.put(COLUMN_PAYER, expense.getPayer());
-        values.put(COLUMN_PARTICIPANTS, expense.getParticipants());
-        values.put(COLUMN_PARTICIPANT_AMOUNTS, expense.getParticipantAmounts());
-        values.put(COLUMN_DATE, expense.getDate());
-        values.put(COLUMN_DESCRIPTION, expense.getDescription());
-        values.put(COLUMN_CATEGORY, expense.getCategory());
-        values.put(COLUMN_LOCATION, expense.getLocation());
-        values.put(COLUMN_LATITUDE, expense.getLatitude());
-        values.put(COLUMN_LONGITUDE, expense.getLongitude());
-
-        int result = db.update(TABLE_EXPENSES, values, COLUMN_EXPENSE_ID + "=?",
-                new String[] { String.valueOf(expense.getExpenseId()) });
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_GROUP_ID, e.getGroupId());
+        v.put(COLUMN_EXPENSE_NAME, e.getExpenseName());
+        v.put(COLUMN_AMOUNT, e.getAmount());
+        v.put(COLUMN_PAYER, e.getPayer());
+        v.put(COLUMN_PARTICIPANTS, e.getParticipants());
+        v.put(COLUMN_PARTICIPANT_AMOUNTS, e.getParticipantAmounts());
+        v.put(COLUMN_DATE, e.getDate());
+        v.put(COLUMN_DESCRIPTION, e.getDescription());
+        v.put(COLUMN_CATEGORY, e.getCategory());
+        v.put(COLUMN_PAYER_ID, e.getPayerId());
+        v.put(COLUMN_PARTICIPANT_IDS, e.getParticipantIds());
+        long id = db.insert(TABLE_EXPENSES, null, v);
         db.close();
-
-        recalculateAllBalancesForGroup(expense.getGroupId());
-        return result;
-    }
-
-    public void deleteExpense(int expenseId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        Cursor cursor = db.query(TABLE_EXPENSES, new String[] { COLUMN_GROUP_ID }, COLUMN_EXPENSE_ID + "=?",
-                new String[] { String.valueOf(expenseId) }, null, null, null);
-        int groupId = -1;
-        if (cursor.moveToFirst()) {
-            groupId = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID));
-        }
-        cursor.close();
-
-        db.delete(TABLE_EXPENSES, COLUMN_EXPENSE_ID + "=?", new String[] { String.valueOf(expenseId) });
-        db.close();
-
-        if (groupId != -1) {
-            recalculateAllBalancesForGroup(groupId);
-        }
-    }
-
-    // Member CRUD operations
-    public long addMember(Member member) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_GROUP_ID, member.getGroupId());
-        values.put(COLUMN_MEMBER_NAME, member.getMemberName());
-        values.put(COLUMN_EMAIL, member.getEmail());
-        values.put(COLUMN_PHONE_NUMBER, member.getPhoneNumber());
-        values.put(COLUMN_TOTAL_OWED, 0);
-        values.put(COLUMN_TOTAL_OWING, 0);
-        values.put(COLUMN_BALANCE, 0);
-
-        long id = db.insert(TABLE_MEMBERS, null, values);
-        db.close();
+        recalculateAllBalancesForGroup(e.getGroupId());
         return id;
     }
 
-    public boolean updateMember(Member member) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_MEMBER_NAME, member.getMemberName());
-        values.put(COLUMN_EMAIL, member.getEmail());
-        values.put(COLUMN_PHONE_NUMBER, member.getPhoneNumber());
-
-        int result = db.update(TABLE_MEMBERS, values, COLUMN_MEMBER_ID + "=?",
-                new String[] { String.valueOf(member.getMemberId()) });
-        db.close();
-        return result > 0;
-    }
-
-    public boolean deleteMember(int memberId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        int result = db.delete(TABLE_MEMBERS, COLUMN_MEMBER_ID + "=?", new String[] { String.valueOf(memberId) });
-        db.close();
-        return result > 0;
-    }
-
-    public List<Member> getMembersForGroup(int groupId) {
-        List<Member> members = new ArrayList<>();
-        String selectQuery = "SELECT * FROM " + TABLE_MEMBERS + " WHERE " + COLUMN_GROUP_ID + "=?";
+    public List<Expense> getExpensesForGroup(int groupId) {
+        List<Expense> list = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(selectQuery, new String[] { String.valueOf(groupId) });
-
-        if (cursor.moveToFirst()) {
+        Cursor c = db.query(TABLE_EXPENSES, null, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(groupId)}, null, null, COLUMN_DATE + " DESC");
+        if (c.moveToFirst()) {
             do {
-                Member member = new Member();
-                member.setMemberId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MEMBER_ID)));
-                member.setGroupId(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
-                member.setMemberName(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MEMBER_NAME)));
-                member.setEmail(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_EMAIL)));
-                member.setPhoneNumber(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PHONE_NUMBER)));
-                member.setTotalOwed(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_TOTAL_OWED)));
-                member.setTotalOwing(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_TOTAL_OWING)));
-                member.setBalance(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_BALANCE)));
-                members.add(member);
-            } while (cursor.moveToNext());
+                Expense e = new Expense();
+                e.setExpenseId(c.getInt(c.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
+                e.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                e.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_AMOUNT)));
+                e.setPayer(c.getString(c.getColumnIndexOrThrow(COLUMN_PAYER)));
+                e.setParticipants(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
+                e.setParticipantAmounts(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
+                e.setExpenseName(c.getString(c.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
+                e.setDate(c.getString(c.getColumnIndexOrThrow(COLUMN_DATE)));
+                e.setCategory(c.getString(c.getColumnIndexOrThrow(COLUMN_CATEGORY)));
+                e.setDescription(c.getString(c.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
+                e.setPayerId(c.getInt(c.getColumnIndexOrThrow(COLUMN_PAYER_ID)));
+                e.setParticipantIds(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_IDS)));
+                list.add(e);
+            } while (c.moveToNext());
         }
-        cursor.close();
-        db.close();
-        return members;
+        c.close();
+        return list;
     }
 
-    // Helper methods
-    private double getTotalExpensesForGroup(int groupId) {
-        String selectQuery = "SELECT SUM(" + COLUMN_AMOUNT + ") FROM " + TABLE_EXPENSES + " WHERE " + COLUMN_GROUP_ID
-                + "=?";
+    public Expense getExpenseById(int id) {
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(selectQuery, new String[] { String.valueOf(groupId) });
+        Cursor c = db.query(TABLE_EXPENSES, null, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(id)}, null, null, null);
+        Expense e = null;
+        if (c.moveToFirst()) {
+            e = new Expense();
+            e.setExpenseId(c.getInt(c.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
+            e.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+            e.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_AMOUNT)));
+            e.setPayer(c.getString(c.getColumnIndexOrThrow(COLUMN_PAYER)));
+            e.setParticipants(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
+            e.setParticipantAmounts(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
+            e.setExpenseName(c.getString(c.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
+            e.setDate(c.getString(c.getColumnIndexOrThrow(COLUMN_DATE)));
+            e.setCategory(c.getString(c.getColumnIndexOrThrow(COLUMN_CATEGORY)));
+            e.setDescription(c.getString(c.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
+            e.setPayerId(c.getInt(c.getColumnIndexOrThrow(COLUMN_PAYER_ID)));
+            e.setParticipantIds(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_IDS)));
+        }
+        c.close();
+        db.close();
+        return e;
+    }
+
+    public double getCategoryTotal(int groupId, String category) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        String query = "SELECT SUM(" + COLUMN_AMOUNT + ") FROM " + TABLE_EXPENSES + 
+                      " WHERE " + COLUMN_GROUP_ID + "=? AND " + COLUMN_CATEGORY + "=?";
+        Cursor cursor = db.rawQuery(query, new String[]{String.valueOf(groupId), category});
         double total = 0;
         if (cursor.moveToFirst()) {
             total = cursor.getDouble(0);
@@ -434,187 +400,380 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return total;
     }
 
-    private int getMemberCountForGroup(int groupId) {
-        String selectQuery = "SELECT COUNT(*) FROM " + TABLE_MEMBERS + " WHERE " + COLUMN_GROUP_ID + "=?";
+    public List<String> getCategoriesForGroup(int groupId) {
+        List<String> categories = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(selectQuery, new String[] { String.valueOf(groupId) });
-        int count = 0;
-        if (cursor.moveToFirst()) {
-            count = cursor.getInt(0);
-        }
-        cursor.close();
-        db.close();
-        return count;
-    }
-
-    public void recalculateAllBalancesForGroup(int groupId) {
-        try {
-            Log.d(TAG, "=== STARTING BALANCE RECALCULATION FOR GROUP " + groupId + " ===");
-            SQLiteDatabase db = this.getWritableDatabase();
-
-            ContentValues resetValues = new ContentValues();
-            resetValues.put(COLUMN_TOTAL_OWED, 0);
-            resetValues.put(COLUMN_TOTAL_OWING, 0);
-            resetValues.put(COLUMN_BALANCE, 0);
-            db.update(TABLE_MEMBERS, resetValues, COLUMN_GROUP_ID + "=?", new String[] { String.valueOf(groupId) });
-
-            List<Expense> expenses = getExpensesForGroup(groupId);
-            if (expenses == null || expenses.isEmpty()) {
-                db.close();
-                return;
-            }
-
-            for (Expense expense : expenses) {
-                if (expense == null || expense.getParticipants() == null || expense.getParticipants().isEmpty()) {
-                    continue;
-                }
-
-                String[] participants = expense.getParticipants().split(", ");
-                String[] participantAmounts = null;
-
-                if (expense.getParticipantAmounts() != null && !expense.getParticipantAmounts().isEmpty()) {
-                    participantAmounts = expense.getParticipantAmounts().split(", ");
-                }
-
-                boolean isPayerParticipant = false;
-                double payerShare = 0;
-
-                for (int i = 0; i < participants.length; i++) {
-                    String participant = participants[i].trim();
-                    if (participant.isEmpty()) continue;
-
-                    double share;
-                    if (participantAmounts != null && i < participantAmounts.length) {
-                        try {
-                            share = Double.parseDouble(participantAmounts[i].trim());
-                        } catch (NumberFormatException e) {
-                            share = expense.getAmount() / participants.length;
-                        }
-                    } else {
-                        share = expense.getAmount() / participants.length;
-                    }
-
-                    if (participant.equals(expense.getPayer())) {
-                        isPayerParticipant = true;
-                        payerShare += share;
-                    } else {
-                        updateMemberBalanceValues(db, groupId, participant, 0, share); // They owe OTHERS
-                    }
-                }
-
-                if (isPayerParticipant) {
-                    double payerGetsBack = expense.getAmount() - payerShare;
-                    updateMemberBalanceValues(db, groupId, expense.getPayer(), payerGetsBack, 0); // Owed TO them
-                } else {
-                    updateMemberBalanceValues(db, groupId, expense.getPayer(), expense.getAmount(), 0); // Owed TO them
-                }
-            }
-
-            // Calculate final balances
-            Cursor balanceCursor = db.query(TABLE_MEMBERS,
-                    new String[] { COLUMN_MEMBER_ID, COLUMN_TOTAL_OWED, COLUMN_TOTAL_OWING },
-                    COLUMN_GROUP_ID + "=?", new String[] { String.valueOf(groupId) }, null, null, null);
-
-            while (balanceCursor.moveToNext()) {
-                int memberId = balanceCursor.getInt(0);
-                double totalOwed = balanceCursor.getDouble(1); // What is owed TO them
-                double totalOwing = balanceCursor.getDouble(2); // What they owe OTHERS
-                double balance = roundToTwoDecimals(totalOwing - totalOwed); // Positive if they owe, negative if they get back
-
-                ContentValues balanceValues = new ContentValues();
-                balanceValues.put(COLUMN_BALANCE, balance);
-                db.update(TABLE_MEMBERS, balanceValues, COLUMN_MEMBER_ID + "=?",
-                        new String[] { String.valueOf(memberId) });
-            }
-            balanceCursor.close();
-            db.close();
-        } catch (Exception e) {
-            Log.e(TAG, "Error in balance recalculation: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
-
-    private void updateMemberBalanceValues(SQLiteDatabase db, int groupId, String name, double addOwed, double addOwing) {
-        Cursor cursor = db.query(TABLE_MEMBERS, new String[] { COLUMN_MEMBER_ID, COLUMN_TOTAL_OWED, COLUMN_TOTAL_OWING },
-                COLUMN_GROUP_ID + "=? AND LOWER(TRIM(" + COLUMN_MEMBER_NAME + ")) = LOWER(TRIM(?))",
-                new String[] { String.valueOf(groupId), name }, null, null, null);
-
-        if (cursor.moveToFirst()) {
-            int id = cursor.getInt(0);
-            double currentOwed = cursor.getDouble(1);
-            double currentOwing = cursor.getDouble(2);
-
-            ContentValues values = new ContentValues();
-            values.put(COLUMN_TOTAL_OWED, roundToTwoDecimals(currentOwed + addOwed));
-            values.put(COLUMN_TOTAL_OWING, roundToTwoDecimals(currentOwing + addOwing));
-            db.update(TABLE_MEMBERS, values, COLUMN_MEMBER_ID + "=?", new String[] { String.valueOf(id) });
-        }
-        cursor.close();
-    }
-
-    public void clearAllData() {
-        SQLiteDatabase db = this.getWritableDatabase();
-        try {
-            db.delete(TABLE_EXPENSES, null, null);
-            db.delete(TABLE_MEMBERS, null, null);
-            db.delete(TABLE_GROUPS, null, null);
-            db.delete(TABLE_SETTLEMENTS, null, null);
-        } catch (Exception e) {
-            Log.e(TAG, "Error clearing data: " + e.getMessage());
-        } finally {
-            db.close();
-        }
-    }
-
-    public long addSettlement(Settlement settlement, int groupId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_GROUP_ID, groupId);
-        values.put(COLUMN_FROM_MEMBER, settlement.getFromMember());
-        values.put(COLUMN_TO_MEMBER, settlement.getToMember());
-        values.put(COLUMN_FROM_MEMBER_ID, settlement.getFromMemberId());
-        values.put(COLUMN_TO_MEMBER_ID, settlement.getToMemberId());
-        values.put(COLUMN_SETTLEMENT_AMOUNT, settlement.getAmount());
-        values.put(COLUMN_IS_SETTLED, settlement.isSettled() ? 1 : 0);
-        long result = db.insert(TABLE_SETTLEMENTS, null, values);
-        db.close();
-        return result;
-    }
-
-    public List<Settlement> getSettlementsForGroup(int groupId) {
-        List<Settlement> settlements = new ArrayList<>();
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.query(TABLE_SETTLEMENTS, null, COLUMN_GROUP_ID + "=?",
-                new String[] { String.valueOf(groupId) }, null, null, null);
-
+        String query = "SELECT DISTINCT " + COLUMN_CATEGORY + " FROM " + TABLE_EXPENSES + 
+                      " WHERE " + COLUMN_GROUP_ID + "=? AND " + COLUMN_CATEGORY + " IS NOT NULL";
+        Cursor cursor = db.rawQuery(query, new String[]{String.valueOf(groupId)});
         if (cursor.moveToFirst()) {
             do {
-                Settlement s = new Settlement();
-                s.setFromMember(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_FROM_MEMBER)));
-                s.setToMember(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_TO_MEMBER)));
-                s.setAmount(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_SETTLEMENT_AMOUNT)));
-                s.setSettled(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_IS_SETTLED)) == 1);
-                settlements.add(s);
+                categories.add(cursor.getString(0));
             } while (cursor.moveToNext());
         }
         cursor.close();
         db.close();
-        return settlements;
+        return categories;
     }
 
-    public boolean updateSettlementStatus(int groupId, String from, String to, double amount, boolean settled) {
+    public List<Expense> getExpensesByCategory(int groupId, String category) {
+        List<Expense> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_EXPENSES, null, COLUMN_GROUP_ID + "=? AND " + COLUMN_CATEGORY + "=?", 
+                          new String[]{String.valueOf(groupId), category}, null, null, COLUMN_DATE + " DESC");
+        if (c.moveToFirst()) {
+            do {
+                Expense e = new Expense();
+                e.setExpenseId(c.getInt(c.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
+                e.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_AMOUNT)));
+                e.setPayer(c.getString(c.getColumnIndexOrThrow(COLUMN_PAYER)));
+                e.setParticipants(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
+                e.setParticipantAmounts(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
+                e.setExpenseName(c.getString(c.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
+                e.setDate(c.getString(c.getColumnIndexOrThrow(COLUMN_DATE)));
+                e.setCategory(c.getString(c.getColumnIndexOrThrow(COLUMN_CATEGORY)));
+                e.setDescription(c.getString(c.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
+                e.setPayerId(c.getInt(c.getColumnIndexOrThrow(COLUMN_PAYER_ID)));
+                e.setParticipantIds(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_IDS)));
+                list.add(e);
+            } while (c.moveToNext());
+        }
+        c.close();
+        db.close();
+        return list;
+    }
+
+    public int updateExpense(Expense e) {
         SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_IS_SETTLED, settled ? 1 : 0);
-        int result = db.update(TABLE_SETTLEMENTS, values, COLUMN_GROUP_ID + "=? AND " + COLUMN_FROM_MEMBER + "=? AND " + COLUMN_TO_MEMBER + "=?",
-                new String[] { String.valueOf(groupId), from, to });
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_EXPENSE_NAME, e.getExpenseName());
+        v.put(COLUMN_AMOUNT, e.getAmount());
+        v.put(COLUMN_PAYER, e.getPayer());
+        v.put(COLUMN_PARTICIPANTS, e.getParticipants());
+        v.put(COLUMN_PARTICIPANT_AMOUNTS, e.getParticipantAmounts());
+        v.put(COLUMN_DATE, e.getDate());
+        v.put(COLUMN_CATEGORY, e.getCategory());
+        v.put(COLUMN_DESCRIPTION, e.getDescription());
+        v.put(COLUMN_PAYER_ID, e.getPayerId());
+        v.put(COLUMN_PARTICIPANT_IDS, e.getParticipantIds());
+        int res = db.update(TABLE_EXPENSES, v, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(e.getExpenseId())});
+        db.close();
+        recalculateAllBalancesForGroup(e.getGroupId());
+        return res;
+    }
+
+    public void deleteExpense(int id) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        Cursor c = db.query(TABLE_EXPENSES, new String[]{COLUMN_GROUP_ID}, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(id)}, null, null, null);
+        int gid = -1;
+        if (c.moveToFirst()) gid = c.getInt(0);
+        c.close();
+        db.delete(TABLE_EXPENSES, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(id)});
+        db.close();
+        if (gid != -1) recalculateAllBalancesForGroup(gid);
+    }
+
+    public long addMember(Member m) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_GROUP_ID, m.getGroupId());
+        v.put(COLUMN_MEMBER_NAME, m.getMemberName());
+        v.put(COLUMN_EMAIL, m.getEmail());
+        v.put(COLUMN_PHONE_NUMBER, m.getPhoneNumber());
+        long id = db.insert(TABLE_MEMBERS, null, v);
+        db.close();
+        return id;
+    }
+
+    public boolean updateMember(Member m) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_MEMBER_NAME, m.getMemberName());
+        v.put(COLUMN_EMAIL, m.getEmail());
+        v.put(COLUMN_PHONE_NUMBER, m.getPhoneNumber());
+        int res = db.update(TABLE_MEMBERS, v, COLUMN_MEMBER_ID + "=?", new String[]{String.valueOf(m.getMemberId())});
+        
+        if (res > 0) {
+            // Also update the member name in the expenses table for display purposes
+            syncMemberNameInExpenses(db, m.getMemberId(), m.getMemberName());
+        }
+        
+        db.close();
+        return res > 0;
+    }
+
+    private void syncMemberNameInExpenses(SQLiteDatabase db, int memberId, String newName) {
+        // 1. Update Payer name
+        ContentValues payerValues = new ContentValues();
+        payerValues.put(COLUMN_PAYER, newName);
+        db.update(TABLE_EXPENSES, payerValues, COLUMN_PAYER_ID + "=?", new String[]{String.valueOf(memberId)});
+
+        // 2. Update Participants name list
+        // This is more complex because it's a comma-separated list.
+        // We'll iterate through expenses where this member is a participant.
+        Cursor c = db.query(TABLE_EXPENSES, new String[]{COLUMN_EXPENSE_ID, COLUMN_PARTICIPANTS, COLUMN_PARTICIPANT_IDS}, 
+                COLUMN_PARTICIPANT_IDS + " LIKE ?", new String[]{"%" + memberId + "%"}, null, null, null);
+        
+        if (c.moveToFirst()) {
+            do {
+                int expId = c.getInt(0);
+                String participants = c.getString(1);
+                String participantIds = c.getString(2);
+                
+                String[] idArray = participantIds.split(", ");
+                String[] nameArray = participants.split(", ");
+                
+                if (idArray.length == nameArray.length) {
+                    boolean updated = false;
+                    for (int i = 0; i < idArray.length; i++) {
+                        if (idArray[i].trim().equals(String.valueOf(memberId))) {
+                            nameArray[i] = newName;
+                            updated = true;
+                        }
+                    }
+                    
+                    if (updated) {
+                        ContentValues v = new ContentValues();
+                        v.put(COLUMN_PARTICIPANTS, String.join(", ", nameArray));
+                        db.update(TABLE_EXPENSES, v, COLUMN_EXPENSE_ID + "=?", new String[]{String.valueOf(expId)});
+                    }
+                }
+            } while (c.moveToNext());
+        }
+        c.close();
+    }
+
+    public boolean deleteMember(int memberId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        int result = db.delete(TABLE_MEMBERS, COLUMN_MEMBER_ID + "=?", new String[]{String.valueOf(memberId)});
         db.close();
         return result > 0;
     }
 
-    public void clearUnsettledSettlementsForGroup(int groupId) {
+    public List<Member> getMembersForGroup(int gid) {
+        List<Member> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_MEMBERS, null, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(gid)}, null, null, null);
+        if (c.moveToFirst()) {
+            do {
+                Member m = new Member();
+                m.setMemberId(c.getInt(c.getColumnIndexOrThrow(COLUMN_MEMBER_ID)));
+                m.setMemberName(c.getString(c.getColumnIndexOrThrow(COLUMN_MEMBER_NAME)));
+                m.setBalance(c.getDouble(c.getColumnIndexOrThrow(COLUMN_BALANCE)));
+                m.setTotalOwed(c.getDouble(c.getColumnIndexOrThrow(COLUMN_TOTAL_OWED)));
+                m.setTotalOwing(c.getDouble(c.getColumnIndexOrThrow(COLUMN_TOTAL_OWING)));
+                m.setPhoneNumber(c.getString(c.getColumnIndexOrThrow(COLUMN_PHONE_NUMBER)));
+                list.add(m);
+            } while (c.moveToNext());
+        }
+        c.close();
+        return list;
+    }
+
+    private double getTotalExpensesForGroup(int gid) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT SUM(" + COLUMN_AMOUNT + ") FROM " + TABLE_EXPENSES + " WHERE " + COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(gid)});
+        double t = 0;
+        if (c.moveToFirst()) t = c.getDouble(0);
+        c.close();
+        return t;
+    }
+
+    private int getMemberCountForGroup(int gid) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_MEMBERS + " WHERE " + COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(gid)});
+        int count = 0;
+        if (c.moveToFirst()) count = c.getInt(0);
+        c.close();
+        return count;
+    }
+
+    public long addSettlement(Settlement s, int gid) {
         SQLiteDatabase db = this.getWritableDatabase();
-        db.delete(TABLE_SETTLEMENTS, COLUMN_GROUP_ID + "=? AND " + COLUMN_IS_SETTLED + "=0", new String[] { String.valueOf(groupId) });
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_GROUP_ID, gid);
+        v.put(COLUMN_FROM_MEMBER, s.getFromMember());
+        v.put(COLUMN_TO_MEMBER, s.getToMember());
+        v.put(COLUMN_FROM_MEMBER_ID, s.getFromMemberId());
+        v.put(COLUMN_TO_MEMBER_ID, s.getToMemberId());
+        v.put(COLUMN_SETTLEMENT_AMOUNT, s.getAmount());
+        v.put(COLUMN_IS_SETTLED, s.isSettled() ? 1 : 0);
+        long id = db.insert(TABLE_SETTLEMENTS, null, v);
         db.close();
+        return id;
+    }
+
+    public List<Settlement> getSettlementsForGroup(int gid) {
+        List<Settlement> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_SETTLEMENTS, null, COLUMN_GROUP_ID + "=?", new String[]{String.valueOf(gid)}, null, null, null);
+        if (c.moveToFirst()) {
+            do {
+                Settlement s = new Settlement();
+                s.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                s.setFromMember(c.getString(c.getColumnIndexOrThrow(COLUMN_FROM_MEMBER)));
+                s.setToMember(c.getString(c.getColumnIndexOrThrow(COLUMN_TO_MEMBER)));
+                s.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_SETTLEMENT_AMOUNT)));
+                s.setSettled(c.getInt(c.getColumnIndexOrThrow(COLUMN_IS_SETTLED)) == 1);
+                list.add(s);
+            } while (c.moveToNext());
+        }
+        c.close();
+        db.close();
+        return list;
+    }
+
+    public boolean updateSettlementStatus(int gid, int fromId, int toId, double amt, boolean set) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_IS_SETTLED, set ? 1 : 0);
+        int res = db.update(TABLE_SETTLEMENTS, v, COLUMN_GROUP_ID + "=? AND " + COLUMN_FROM_MEMBER_ID + "=? AND " + COLUMN_TO_MEMBER_ID + "=?", 
+                new String[]{String.valueOf(gid), String.valueOf(fromId), String.valueOf(toId)});
+        db.close();
+        return res > 0;
+    }
+
+    // Overloaded method for backward compatibility if needed, but better to use IDs
+    public boolean updateSettlementStatus(int gid, String from, String to, double amt, boolean set) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_IS_SETTLED, set ? 1 : 0);
+        int res = db.update(TABLE_SETTLEMENTS, v, COLUMN_GROUP_ID + "=? AND " + COLUMN_FROM_MEMBER + "=? AND " + COLUMN_TO_MEMBER + "=?", 
+                new String[]{String.valueOf(gid), from, to});
+        db.close();
+        return res > 0;
+    }
+
+    public void clearUnsettledSettlementsForGroup(int gid) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_SETTLEMENTS, COLUMN_GROUP_ID + "=? AND " + COLUMN_IS_SETTLED + "=0", new String[]{String.valueOf(gid)});
+        db.close();
+    }
+
+    public void clearAllData() {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_EXPENSES, null, null);
+        db.delete(TABLE_MEMBERS, null, null);
+        db.delete(TABLE_GROUPS, null, null);
+        db.delete(TABLE_SETTLEMENTS, null, null);
+        db.close();
+    }
+
+    public List<Member> getAllMembers() {
+        List<Member> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_MEMBERS, null, null, null, null, null, null);
+        if (c.moveToFirst()) {
+            do {
+                Member m = new Member();
+                m.setMemberId(c.getInt(c.getColumnIndexOrThrow(COLUMN_MEMBER_ID)));
+                m.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                m.setMemberName(c.getString(c.getColumnIndexOrThrow(COLUMN_MEMBER_NAME)));
+                m.setBalance(c.getDouble(c.getColumnIndexOrThrow(COLUMN_BALANCE)));
+                m.setTotalOwed(c.getDouble(c.getColumnIndexOrThrow(COLUMN_TOTAL_OWED)));
+                m.setTotalOwing(c.getDouble(c.getColumnIndexOrThrow(COLUMN_TOTAL_OWING)));
+                m.setPhoneNumber(c.getString(c.getColumnIndexOrThrow(COLUMN_PHONE_NUMBER)));
+                list.add(m);
+            } while (c.moveToNext());
+        }
+        c.close();
+        return list;
+    }
+
+    public List<Expense> getAllExpenses() {
+        List<Expense> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_EXPENSES, null, null, null, null, null, null);
+        if (c.moveToFirst()) {
+            do {
+                Expense e = new Expense();
+                e.setExpenseId(c.getInt(c.getColumnIndexOrThrow(COLUMN_EXPENSE_ID)));
+                e.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                e.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_AMOUNT)));
+                e.setPayer(c.getString(c.getColumnIndexOrThrow(COLUMN_PAYER)));
+                e.setParticipants(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANTS)));
+                e.setParticipantAmounts(c.getString(c.getColumnIndexOrThrow(COLUMN_PARTICIPANT_AMOUNTS)));
+                e.setExpenseName(c.getString(c.getColumnIndexOrThrow(COLUMN_EXPENSE_NAME)));
+                e.setDate(c.getString(c.getColumnIndexOrThrow(COLUMN_DATE)));
+                e.setCategory(c.getString(c.getColumnIndexOrThrow(COLUMN_CATEGORY)));
+                e.setDescription(c.getString(c.getColumnIndexOrThrow(COLUMN_DESCRIPTION)));
+                list.add(e);
+            } while (c.moveToNext());
+        }
+        c.close();
+        return list;
+    }
+
+    public List<Settlement> getAllSettlements() {
+        List<Settlement> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor c = db.query(TABLE_SETTLEMENTS, null, null, null, null, null, null);
+        if (c.moveToFirst()) {
+            do {
+                Settlement s = new Settlement();
+                s.setGroupId(c.getInt(c.getColumnIndexOrThrow(COLUMN_GROUP_ID)));
+                s.setFromMember(c.getString(c.getColumnIndexOrThrow(COLUMN_FROM_MEMBER)));
+                s.setToMember(c.getString(c.getColumnIndexOrThrow(COLUMN_TO_MEMBER)));
+                s.setFromMemberId(c.getInt(c.getColumnIndexOrThrow(COLUMN_FROM_MEMBER_ID)));
+                s.setToMemberId(c.getInt(c.getColumnIndexOrThrow(COLUMN_TO_MEMBER_ID)));
+                s.setAmount(c.getDouble(c.getColumnIndexOrThrow(COLUMN_SETTLEMENT_AMOUNT)));
+                s.setSettled(c.getInt(c.getColumnIndexOrThrow(COLUMN_IS_SETTLED)) == 1);
+                list.add(s);
+            } while (c.moveToNext());
+        }
+        c.close();
+        return list;
+    }
+
+    public void importGroup(Group g) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_GROUP_ID, g.getGroupId());
+        v.put(COLUMN_GROUP_NAME, g.getGroupName());
+        v.put(COLUMN_GROUP_DESCRIPTION, g.getDescription());
+        v.put(COLUMN_CREATED_DATE, g.getCreatedDate());
+        db.insertWithOnConflict(TABLE_GROUPS, null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void importMember(Member m) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_MEMBER_ID, m.getMemberId());
+        v.put(COLUMN_GROUP_ID, m.getGroupId());
+        v.put(COLUMN_MEMBER_NAME, m.getMemberName());
+        v.put(COLUMN_BALANCE, m.getBalance());
+        v.put(COLUMN_TOTAL_OWED, m.getTotalOwed());
+        v.put(COLUMN_TOTAL_OWING, m.getTotalOwing());
+        v.put(COLUMN_PHONE_NUMBER, m.getPhoneNumber());
+        db.insertWithOnConflict(TABLE_MEMBERS, null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void importExpense(Expense e) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_EXPENSE_ID, e.getExpenseId());
+        v.put(COLUMN_GROUP_ID, e.getGroupId());
+        v.put(COLUMN_EXPENSE_NAME, e.getExpenseName());
+        v.put(COLUMN_AMOUNT, e.getAmount());
+        v.put(COLUMN_PAYER, e.getPayer());
+        v.put(COLUMN_PARTICIPANTS, e.getParticipants());
+        v.put(COLUMN_PARTICIPANT_AMOUNTS, e.getParticipantAmounts());
+        v.put(COLUMN_DATE, e.getDate());
+        v.put(COLUMN_DESCRIPTION, e.getDescription());
+        v.put(COLUMN_CATEGORY, e.getCategory());
+        db.insertWithOnConflict(TABLE_EXPENSES, null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void importSettlement(Settlement s, int groupId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put(COLUMN_GROUP_ID, groupId);
+        v.put(COLUMN_FROM_MEMBER, s.getFromMember());
+        v.put(COLUMN_TO_MEMBER, s.getToMember());
+        v.put(COLUMN_FROM_MEMBER_ID, s.getFromMemberId());
+        v.put(COLUMN_TO_MEMBER_ID, s.getToMemberId());
+        v.put(COLUMN_SETTLEMENT_AMOUNT, s.getAmount());
+        v.put(COLUMN_IS_SETTLED, s.isSettled() ? 1 : 0);
+        db.insert(TABLE_SETTLEMENTS, null, v);
     }
 }

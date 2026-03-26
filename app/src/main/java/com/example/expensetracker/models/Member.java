@@ -95,11 +95,11 @@ public class Member {
     }
 
     // Helper method to get formatted balance string
-    public String getFormattedBalance() {
+    public String getFormattedBalance(android.content.Context context) {
         if (balance > 0) {
-            return String.format("Owes $%.2f", balance);
+            return "Owes " + com.example.expensetracker.utils.CurrencyUtils.formatAmount(balance, context);
         } else if (balance < 0) {
-            return String.format("Gets back $%.2f", Math.abs(balance));
+            return "Gets back " + com.example.expensetracker.utils.CurrencyUtils.formatAmount(Math.abs(balance), context);
         } else {
             return "Settled up";
         }

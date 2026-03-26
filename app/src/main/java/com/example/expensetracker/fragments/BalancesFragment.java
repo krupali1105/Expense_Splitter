@@ -167,9 +167,23 @@ public class BalancesFragment extends Fragment implements BalanceAdapter.OnMembe
             List<com.example.expensetracker.models.Expense> filteredExpenses = new ArrayList<>();
             if (memberExpenses != null) {
                 for (com.example.expensetracker.models.Expense expense : memberExpenses) {
-                    if (expense != null && expense.getParticipants() != null && 
-                        expense.getParticipants().contains(member.getMemberName())) {
-                        filteredExpenses.add(expense);
+                    if (expense != null) {
+                        if (expense.getParticipantIds() != null && !expense.getParticipantIds().isEmpty()) {
+                            // Use ID-based check
+                            String[] ids = expense.getParticipantIds().split(",");
+                            boolean isParticipant = false;
+                            for (String id : ids) {
+                                if (id.trim().equals(String.valueOf(member.getMemberId()))) {
+                                    isParticipant = true;
+                                    break;
+                                }
+                            }
+                            if (isParticipant) filteredExpenses.add(expense);
+                        } else if (expense.getParticipants() != null && 
+                            expense.getParticipants().contains(member.getMemberName())) {
+                            // Fallback for old data
+                            filteredExpenses.add(expense);
+                        }
                     }
                 }
             }

@@ -13,6 +13,8 @@ public class Expense {
     private String date;
     private String description;
     private String category;
+    private int payerId;
+    private String participantIds; // Comma separated IDs
     private String location; // Location where expense was made
     private double latitude; // GPS latitude
     private double longitude; // GPS longitude
@@ -136,6 +138,22 @@ public class Expense {
 
     public void setLatitude(double latitude) {
         this.latitude = latitude;
+    }
+
+    public int getPayerId() {
+        return payerId;
+    }
+
+    public void setPayerId(int payerId) {
+        this.payerId = payerId;
+    }
+
+    public String getParticipantIds() {
+        return participantIds;
+    }
+
+    public void setParticipantIds(String participantIds) {
+        this.participantIds = participantIds;
     }
 
     public double getLongitude() {

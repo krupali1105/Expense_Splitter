@@ -107,7 +107,7 @@
                 android:layout_weight="1"
                 android:text="Manage Members"
                 android:textSize="12sp"
-                app:backgroundTint="@color/blue"
+                app:backgroundTint="@color/blue_700"
                 app:icon="@drawable/ic_group"
                 app:iconGravity="textStart"
                 app:iconPadding="4dp"
@@ -122,7 +122,7 @@
                 android:layout_weight="1"
                 android:text="Settlement"
                 android:textSize="12sp"
-                app:backgroundTint="@color/orange"
+                app:backgroundTint="@color/orange_700"
                 app:icon="@drawable/ic_check_circle"
                 app:iconGravity="textStart"
                 app:iconPadding="4dp"
@@ -178,6 +178,7 @@
         android:src="@android:drawable/ic_input_add"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
+        app:backgroundTint="@color/purple_500"
         app:tint="@color/white" />
 
     <!-- Send Invoice Button -->

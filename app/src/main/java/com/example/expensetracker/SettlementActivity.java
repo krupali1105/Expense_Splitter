@@ -143,19 +143,37 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
         
         // Calculate raw debts from expenses
         for (com.example.expensetracker.models.Expense expense : expenses) {
-            if (expense == null || expense.getParticipants() == null || expense.getParticipants().isEmpty()) {
-                continue;
-            }
+            if (expense == null) continue;
             
-            String payerName = expense.getPayer();
+            // Try to use IDs first
+            int payerId = expense.getPayerId();
             Member payer = null;
-            for (Member m : members) {
-                if (m.getMemberName().equalsIgnoreCase(payerName.trim())) {
-                    payer = m;
-                    break;
+            
+            if (payerId != 0) {
+                for (Member m : members) {
+                    if (m.getMemberId() == payerId) {
+                        payer = m;
+                        break;
+                    }
                 }
             }
+            
+            // Fallback to name if ID is missing (should only happen for corrupted data/testing)
+            if (payer == null && expense.getPayer() != null) {
+                String payerName = expense.getPayer();
+                for (Member m : members) {
+                    if (m.getMemberName().equalsIgnoreCase(payerName.trim())) {
+                        payer = m;
+                        break;
+                    }
+                }
+            }
+            
             if (payer == null) continue;
+            
+            String[] participantIdsArr = (expense.getParticipantIds() != null && !expense.getParticipantIds().isEmpty())
+                    ? (expense.getParticipantIds().contains(", ") ? expense.getParticipantIds().split(", ") : expense.getParticipantIds().split(","))
+                    : null;
             
             String[] participants = expense.getParticipants().split(", ");
             String[] participantAmounts = null;
@@ -163,33 +181,65 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
                 participantAmounts = expense.getParticipantAmounts().split(", ");
             }
             
-            for (int i = 0; i < participants.length; i++) {
-                String participantName = participants[i].trim();
-                if (participantName.isEmpty()) continue;
-                
-                Member participant = null;
-                for (Member m : members) {
-                    if (m.getMemberName().equalsIgnoreCase(participantName)) {
-                        participant = m;
-                        break;
+            if (participantIdsArr != null && participantIdsArr.length > 0) {
+                // Use ID-based participants
+                for (int i = 0; i < participantIdsArr.length; i++) {
+                    try {
+                        int pId = Integer.parseInt(participantIdsArr[i].trim());
+                        Member participant = null;
+                        for (Member m : members) {
+                            if (m.getMemberId() == pId) {
+                                participant = m;
+                                break;
+                            }
+                        }
+                        if (participant == null) continue;
+                        
+                        double share;
+                        if (participantAmounts != null && i < participantAmounts.length) {
+                            share = Double.parseDouble(participantAmounts[i].trim());
+                        } else {
+                            share = expense.getAmount() / participantIdsArr.length;
+                        }
+                        
+                        if (participant.getMemberId() != payer.getMemberId()) {
+                            double currentOwed = owes.get(participant.getMemberId()).get(payer.getMemberId());
+                            owes.get(participant.getMemberId()).put(payer.getMemberId(), currentOwed + share);
+                        }
+                    } catch (NumberFormatException e) {
+                        Log.e(TAG, "Error parsing participant ID: " + participantIdsArr[i], e);
                     }
                 }
-                if (participant == null) continue;
-                
-                double share;
-                if (participantAmounts != null && i < participantAmounts.length) {
-                    try {
-                        share = Double.parseDouble(participantAmounts[i].trim());
-                    } catch (NumberFormatException e) {
+            } else {
+                // Fallback to name-based participants
+                for (int i = 0; i < participants.length; i++) {
+                    String participantName = participants[i].trim();
+                    if (participantName.isEmpty()) continue;
+                    
+                    Member participant = null;
+                    for (Member m : members) {
+                        if (m.getMemberName().equalsIgnoreCase(participantName)) {
+                            participant = m;
+                            break;
+                        }
+                    }
+                    if (participant == null) continue;
+                    
+                    double share;
+                    if (participantAmounts != null && i < participantAmounts.length) {
+                        try {
+                            share = Double.parseDouble(participantAmounts[i].trim());
+                        } catch (NumberFormatException e) {
+                            share = expense.getAmount() / participants.length;
+                        }
+                    } else {
                         share = expense.getAmount() / participants.length;
                     }
-                } else {
-                    share = expense.getAmount() / participants.length;
-                }
-                
-                if (participant.getMemberId() != payer.getMemberId()) {
-                    double currentOwed = owes.get(participant.getMemberId()).get(payer.getMemberId());
-                    owes.get(participant.getMemberId()).put(payer.getMemberId(), currentOwed + share);
+                    
+                    if (participant.getMemberId() != payer.getMemberId()) {
+                        double currentOwed = owes.get(participant.getMemberId()).get(payer.getMemberId());
+                        owes.get(participant.getMemberId()).put(payer.getMemberId(), currentOwed + share);
+                    }
                 }
             }
         }
@@ -267,8 +317,8 @@ public class SettlementActivity extends AppCompatActivity implements SettlementA
             .setPositiveButton("Mark as Settled", (dialog, which) -> {
                 boolean updated = databaseHelper.updateSettlementStatus(
                     groupId, 
-                    settlement.getFromMember(), 
-                    settlement.getToMember(), 
+                    settlement.getFromMemberId(), 
+                    settlement.getToMemberId(), 
                     settlement.getAmount(), 
                     true
                 );

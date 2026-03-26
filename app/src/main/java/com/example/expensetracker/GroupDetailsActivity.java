@@ -147,7 +147,7 @@ public class GroupDetailsActivity extends AppCompatActivity {
                 for (com.example.expensetracker.models.Expense expense : databaseHelper.getExpensesForGroup(groupId)) {
                     totalExpenses += expense.getAmount();
                 }
-                tvTotalExpenses.setText(String.format("Total: $%.2f", totalExpenses));
+                tvTotalExpenses.setText(String.format("Total: %s", com.example.expensetracker.utils.CurrencyUtils.formatAmount(totalExpenses, this)));
                 
                 // Update member count
                 List<Member> members = databaseHelper.getMembersForGroup(groupId);
@@ -167,6 +167,9 @@ public class GroupDetailsActivity extends AppCompatActivity {
                     break;
                 case 1:
                     tab.setText("Balances");
+                    break;
+                case 2:
+                    tab.setText("Categories");
                     break;
             }
         }).attach();
@@ -229,33 +232,35 @@ public class GroupDetailsActivity extends AppCompatActivity {
     private static class ViewPagerAdapter extends FragmentStateAdapter {
         private final int groupId;
 
-        public ViewPagerAdapter(@NonNull FragmentActivity fragmentActivity, int groupId) {
+        public ViewPagerAdapter(@NonNull androidx.fragment.app.FragmentActivity fragmentActivity, int groupId) {
             super(fragmentActivity);
             this.groupId = groupId;
         }
 
         @NonNull
         @Override
-        public Fragment createFragment(int position) {
+        public androidx.fragment.app.Fragment createFragment(int position) {
             try {
                 switch (position) {
                     case 0:
-                        return ExpensesFragment.newInstance(groupId);
+                        return com.example.expensetracker.fragments.ExpensesFragment.newInstance(groupId);
                     case 1:
-                        return BalancesFragment.newInstance(groupId);
+                        return com.example.expensetracker.fragments.BalancesFragment.newInstance(groupId);
+                    case 2:
+                        return com.example.expensetracker.fragments.CategoriesFragment.newInstance(groupId);
                     default:
-                        return ExpensesFragment.newInstance(groupId);
+                        return com.example.expensetracker.fragments.ExpensesFragment.newInstance(groupId);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
                 // Return a safe fragment if there's an error
-                return ExpensesFragment.newInstance(groupId);
+                return com.example.expensetracker.fragments.ExpensesFragment.newInstance(groupId);
             }
         }
 
         @Override
         public int getItemCount() {
-            return 2;
+            return 3;
         }
     }
 

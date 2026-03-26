@@ -8,6 +8,14 @@ import android.widget.CompoundButton;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.net.Uri;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.stream.Collectors;
+import com.example.expensetracker.utils.BackupHelper;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
@@ -47,6 +55,15 @@ public class SettingsActivity extends AppCompatActivity {
         loadSettings();
         setupClickListeners();
     }
+
+    private final ActivityResultLauncher<String[]> importLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            uri -> {
+                if (uri != null) {
+                    importDataFromUri(uri);
+                }
+            }
+    );
 
     private void initializeViews() {
         toolbar = findViewById(R.id.toolbar);
@@ -130,12 +147,10 @@ public class SettingsActivity extends AppCompatActivity {
         btnChangeSplit.setOnClickListener(v -> showSplitDialog());
         
         // Data management
-        btnExportData.setOnClickListener(v -> {
-            showToast("Export functionality coming soon!");
-        });
+        btnExportData.setOnClickListener(v -> exportData());
         
         btnImportData.setOnClickListener(v -> {
-            showToast("Import functionality coming soon!");
+            importLauncher.launch(new String[]{"application/json"});
         });
         
         btnClearData.setOnClickListener(v -> showClearDataDialog());
@@ -234,5 +249,41 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void showToast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void exportData() {
+        Uri uri = BackupHelper.exportData(this);
+        if (uri != null) {
+            Intent intent = new Intent(Intent.ACTION_SEND);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_STREAM, uri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Export Data via"));
+        } else {
+            showToast("Export failed");
+        }
+    }
+
+    private void importDataFromUri(Uri uri) {
+        try {
+            InputStream inputStream = getContentResolver().openInputStream(uri);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream));
+            String json = reader.lines().collect(Collectors.joining("\n"));
+            inputStream.close();
+
+            if (BackupHelper.importData(this, json)) {
+                showToast("Data imported successfully");
+                // Refresh App
+                Intent intent = new Intent(this, HomeActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                finish();
+            } else {
+                showToast("Import failed - invalid file format");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            showToast("Error reading file");
+        }
     }
 }

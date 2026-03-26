@@ -6,7 +6,9 @@ import android.os.Bundle;
 import android.text.TextWatcher;
 import android.text.Editable;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.ImageView;
@@ -22,10 +24,12 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.example.expensetracker.database.DatabaseHelper;
 import com.example.expensetracker.models.Expense;
 import com.example.expensetracker.models.Member;
+import com.example.expensetracker.utils.CurrencyUtils;
 import com.example.expensetracker.utils.NotificationHelper;
 import com.example.expensetracker.utils.LocationHelper;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -41,7 +45,7 @@ public class AddExpenseActivity extends AppCompatActivity {
     private TextInputEditText etAmount;
     private TextInputEditText etDate;
     private TextInputEditText etDescription;
-    private TextInputEditText etCategory;
+    private AutoCompleteTextView etCategory;
     private MaterialButton btnSaveExpense;
     private ImageView btnBack;
     private DatabaseHelper databaseHelper;
@@ -79,6 +83,7 @@ public class AddExpenseActivity extends AppCompatActivity {
         setupClickListeners();
         loadGroupData();
         setupDatePicker();
+        setupCategoryDropdown();
 
         // Check if we're in edit mode
         Intent intent = getIntent();
@@ -137,6 +142,20 @@ public class AddExpenseActivity extends AppCompatActivity {
                     break;
                 }
             }
+        }
+
+        // Set currency prefix
+        TextInputLayout tilAmount = null;
+        ViewParent parent = etAmount.getParent();
+        while (parent != null && !(parent instanceof TextInputLayout)) {
+            parent = parent.getParent();
+        }
+        if (parent instanceof TextInputLayout) {
+            tilAmount = (TextInputLayout) parent;
+        }
+        
+        if (tilAmount != null) {
+            tilAmount.setPrefixText(CurrencyUtils.getCurrencySymbol(this));
         }
 
         // Initialize data structures
@@ -228,16 +247,15 @@ public class AddExpenseActivity extends AppCompatActivity {
         }
 
         // Set payer
-        String payer = currentExpense.getPayer();
-        for (int i = 0; i < payerAdapter.getCount(); i++) {
-            if (payerAdapter.getItem(i).equals(payer)) {
+        String payerName = currentExpense.getPayer();
+        for (int i = 0; i < members.size(); i++) {
+            if (members.get(i).getMemberName().equals(payerName)) {
                 spinnerPayer.setSelection(i);
                 break;
             }
         }
 
         // Set participants and split type
-        // Handle both ", " and "," formats
         String[] participants = currentExpense.getParticipants().contains(", ")
                 ? currentExpense.getParticipants().split(", ")
                 : currentExpense.getParticipants().split(",");
@@ -252,12 +270,13 @@ public class AddExpenseActivity extends AppCompatActivity {
             layoutCustomAmounts.setVisibility(View.GONE);
         }
 
-        // Set participant checkboxes
-        for (CheckBox checkBox : participantCheckBoxes) {
-            String memberName = checkBox.getText().toString();
+        for (int i = 0; i < members.size(); i++) {
+            Member member = members.get(i);
+            CheckBox checkBox = participantCheckBoxes.get(i);
             boolean isParticipant = false;
-            for (String participant : participants) {
-                if (participant.trim().equals(memberName)) {
+            
+            for (String pName : participants) {
+                if (pName.trim().equals(member.getMemberName())) {
                     isParticipant = true;
                     break;
                 }
@@ -344,7 +363,7 @@ public class AddExpenseActivity extends AppCompatActivity {
                 rowLayout.setPadding(0, 8, 0, 8);
 
                 TextView label = new TextView(this);
-                label.setText(checkBox.getText() + ": $");
+                label.setText(checkBox.getText() + ": " + CurrencyUtils.getCurrencySymbol(this));
                 label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextInputEditText amountField = new TextInputEditText(this);
@@ -376,6 +395,23 @@ public class AddExpenseActivity extends AppCompatActivity {
         }
     }
 
+    private void setupCategoryDropdown() {
+        String[] categories = {
+            "Others", "General", "Food", "Travel", "Stay", "Shopping", 
+            "Entertainment", "Medical", "Bills", "Rent", "Salary", 
+            "Gift", "Investment", "Fuel", "Grocery", "Drinks", 
+            "Snacks", "Electronics", "Beauty", "Sports", "Education",
+            "Maintenance", "Insurance", "Taxes", "Charity"
+        };
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, categories);
+        etCategory.setAdapter(adapter);
+        
+        // Default to "General" if no category is set
+        if (etCategory.getText().toString().isEmpty()) {
+            etCategory.setText("General", false);
+        }
+    }
+
     private void updateSplitSummary() {
         String amountText = etAmount.getText().toString().trim();
         if (amountText.isEmpty()) {
@@ -385,9 +421,9 @@ public class AddExpenseActivity extends AppCompatActivity {
 
         try {
             double totalAmount = Double.parseDouble(amountText);
-            List<String> selectedParticipants = getSelectedParticipants();
+            List<String> selectedParticipantNames = getSelectedParticipants();
 
-            if (selectedParticipants.isEmpty()) {
+            if (selectedParticipantNames.isEmpty()) {
                 tvSplitSummary.setVisibility(View.GONE);
                 return;
             }
@@ -396,19 +432,17 @@ public class AddExpenseActivity extends AppCompatActivity {
             summary.append("Split Summary:\n");
 
             if (radioEqual.isChecked()) {
-                double amountPerPerson = totalAmount / selectedParticipants.size();
-                summary.append(String.format("$%.2f each\n", amountPerPerson));
-                summary.append("Participants: ").append(String.join(", ", selectedParticipants));
+                double amountPerPerson = totalAmount / selectedParticipantNames.size();
+                summary.append(String.format("%s%.2f each\n", CurrencyUtils.getCurrencySymbol(this), amountPerPerson));
+                summary.append("Participants: ").append(String.join(", ", selectedParticipantNames));
             } else {
-                // Custom split
                 double customTotal = 0;
-                for (String participant : selectedParticipants) {
+                for (String participant : selectedParticipantNames) {
                     TextInputEditText field = customAmountFields.get(participant);
                     if (field != null && !field.getText().toString().trim().isEmpty()) {
                         try {
                             customTotal += Double.parseDouble(field.getText().toString().trim());
                         } catch (NumberFormatException e) {
-                            // Ignore invalid numbers
                         }
                     }
                 }
@@ -418,10 +452,10 @@ public class AddExpenseActivity extends AppCompatActivity {
                 }
 
                 summary.append("Custom amounts:\n");
-                for (String participant : selectedParticipants) {
+                for (String participant : selectedParticipantNames) {
                     TextInputEditText field = customAmountFields.get(participant);
                     String amount = field != null ? field.getText().toString().trim() : "0";
-                    summary.append(String.format("%s: $%s\n", participant, amount));
+                    summary.append(String.format("%s: %s%s\n", participant, CurrencyUtils.getCurrencySymbol(this), amount));
                 }
             }
 
@@ -444,7 +478,6 @@ public class AddExpenseActivity extends AppCompatActivity {
     }
 
     private void setupDatePicker() {
-        // Set default date to today
         SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
         etDate.setText(dateFormat.format(selectedDate.getTime()));
     }
@@ -464,11 +497,14 @@ public class AddExpenseActivity extends AppCompatActivity {
     }
 
     private void saveExpense() {
-        // Validate inputs
         String expenseName = etExpenseName.getText().toString().trim();
         String amountText = etAmount.getText().toString().trim();
         String description = etDescription.getText().toString().trim();
         String category = etCategory.getText().toString().trim();
+
+        if (category.isEmpty()) {
+            category = "General";
+        }
 
         if (expenseName.isEmpty()) {
             etExpenseName.setError("Expense name is required");
@@ -496,24 +532,32 @@ public class AddExpenseActivity extends AppCompatActivity {
             return;
         }
 
-        // Get payer from spinner
-        String payer = spinnerPayer.getSelectedItem().toString();
-        if (payer == null || payer.isEmpty()) {
-            Toast.makeText(this, "Please select a payer", Toast.LENGTH_SHORT).show();
-            return;
+        int payerPosition = spinnerPayer.getSelectedItemPosition();
+        Member payerMember = members.get(payerPosition);
+        String payerName = payerMember.getMemberName();
+        int payerId = payerMember.getMemberId();
+
+        List<Member> selectedMembers = new ArrayList<>();
+        List<String> selectedParticipantNames = new ArrayList<>();
+        List<String> selectedParticipantIds = new ArrayList<>();
+        
+        for (int i = 0; i < participantCheckBoxes.size(); i++) {
+            if (participantCheckBoxes.get(i).isChecked()) {
+                Member m = members.get(i);
+                selectedMembers.add(m);
+                selectedParticipantNames.add(m.getMemberName());
+                selectedParticipantIds.add(String.valueOf(m.getMemberId()));
+            }
         }
 
-        // Get selected participants
-        List<String> selectedParticipants = getSelectedParticipants();
-        if (selectedParticipants.isEmpty()) {
+        if (selectedParticipantNames.isEmpty()) {
             Toast.makeText(this, "Please select at least one participant", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        // Validate custom amounts if custom split is selected
         if (radioCustom.isChecked()) {
             double customTotal = 0;
-            for (String participant : selectedParticipants) {
+            for (String participant : selectedParticipantNames) {
                 TextInputEditText field = customAmountFields.get(participant);
                 if (field != null && !field.getText().toString().trim().isEmpty()) {
                     try {
@@ -531,47 +575,43 @@ public class AddExpenseActivity extends AppCompatActivity {
             }
         }
 
-        // Create participants string
-        String participants = String.join(", ", selectedParticipants);
+        String participants = String.join(", ", selectedParticipantNames);
+        String participantIds = String.join(", ", selectedParticipantIds);
 
-        // Create participant amounts string
         String participantAmounts = "";
         if (radioEqual.isChecked()) {
-            // Equal split
-            double amountPerPerson = amount / selectedParticipants.size();
-            String[] amounts = new String[selectedParticipants.size()];
-            for (int i = 0; i < selectedParticipants.size(); i++) {
+            double amountPerPerson = amount / selectedParticipantNames.size();
+            String[] amounts = new String[selectedParticipantNames.size()];
+            for (int i = 0; i < selectedParticipantNames.size(); i++) {
                 amounts[i] = String.valueOf(amountPerPerson);
             }
             participantAmounts = String.join(", ", amounts);
         } else {
-            // Custom split
-            String[] amounts = new String[selectedParticipants.size()];
-            for (int i = 0; i < selectedParticipants.size(); i++) {
-                String participant = selectedParticipants.get(i);
-                TextInputEditText field = customAmountFields.get(participant);
+            String[] amounts = new String[selectedParticipantNames.size()];
+            for (int i = 0; i < selectedParticipantNames.size(); i++) {
+                String participantName = selectedParticipantNames.get(i);
+                TextInputEditText field = customAmountFields.get(participantName);
                 String amountStr = field != null ? field.getText().toString().trim() : "0";
                 amounts[i] = amountStr;
             }
             participantAmounts = String.join(", ", amounts);
         }
 
-        // Create expense object
         Expense expense = new Expense();
         expense.setGroupId(groupId);
         expense.setExpenseName(expenseName);
         expense.setAmount(amount);
-        expense.setPayer(payer);
+        expense.setPayer(payerName);
+        expense.setPayerId(payerId);
         expense.setParticipants(participants);
+        expense.setParticipantIds(participantIds);
         expense.setParticipantAmounts(participantAmounts);
         expense.setDescription(description.isEmpty() ? null : description);
-        expense.setCategory(category.isEmpty() ? "General" : category);
+        expense.setCategory(category);
 
-        // Format date for database
         SimpleDateFormat dbDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         expense.setDate(dbDateFormat.format(selectedDate.getTime()));
 
-        // Get current location and save expense
         getCurrentLocation(expense);
     }
 
@@ -588,7 +628,6 @@ public class AddExpenseActivity extends AppCompatActivity {
 
             @Override
             public void onLocationError(String error) {
-                // Set default location if location access fails
                 expense.setLatitude(0.0);
                 expense.setLongitude(0.0);
                 expense.setLocation("Location not available");
@@ -600,13 +639,10 @@ public class AddExpenseActivity extends AppCompatActivity {
     private void saveExpenseToDatabase(Expense expense) {
         try {
             if (isEditMode && expenseId != -1) {
-                // Update existing expense
                 expense.setExpenseId(expenseId);
                 int result = databaseHelper.updateExpense(expense);
                 if (result > 0) {
                     Toast.makeText(this, "Expense updated successfully", Toast.LENGTH_SHORT).show();
-
-                    // Return to group details
                     Intent resultIntent = new Intent();
                     resultIntent.putExtra("expense_updated", true);
                     setResult(RESULT_OK, resultIntent);
@@ -615,14 +651,11 @@ public class AddExpenseActivity extends AppCompatActivity {
                     Toast.makeText(this, "Failed to update expense", Toast.LENGTH_SHORT).show();
                 }
             } else {
-                // Add new expense
                 long newExpenseId = databaseHelper.addExpense(expense);
                 if (newExpenseId != -1) {
                     Toast.makeText(this, "Expense added successfully", Toast.LENGTH_SHORT).show();
                     notificationHelper.showExpenseAddedNotification(groupName, expense.getExpenseName(),
                             expense.getAmount());
-
-                    // Return to group details
                     Intent resultIntent = new Intent();
                     resultIntent.putExtra("expense_added", true);
                     setResult(RESULT_OK, resultIntent);

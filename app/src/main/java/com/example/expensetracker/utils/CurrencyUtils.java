@@ -19,6 +19,7 @@ public class CurrencyUtils {
         if (currency.contains("(₹)")) return "₹";
         if (currency.contains("(C$)")) return "C$";
         if (currency.contains("(A$)")) return "A$";
+        if (currency.contains("INR")) return "₹";
         
         return "₹"; // Default to INR symbol
     }

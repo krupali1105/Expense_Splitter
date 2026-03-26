@@ -7,6 +7,7 @@ public class Settlement {
     private int fromMemberId;
     private int toMemberId;
     private boolean isSettled;
+    private int groupId;
     private String settlementDate;
 
     public Settlement() {
@@ -77,11 +78,19 @@ public class Settlement {
         this.settlementDate = settlementDate;
     }
 
-    public String getFormattedAmount() {
-        return String.format("$%.2f", amount);
+    public int getGroupId() {
+        return groupId;
     }
 
-    public String getSettlementDescription() {
-        return fromMember + " should pay " + toMember + " " + getFormattedAmount();
+    public void setGroupId(int groupId) {
+        this.groupId = groupId;
+    }
+
+    public String getFormattedAmount(android.content.Context context) {
+        return com.example.expensetracker.utils.CurrencyUtils.formatAmount(amount, context);
+    }
+
+    public String getSettlementDescription(android.content.Context context) {
+        return fromMember + " should pay " + toMember + " " + getFormattedAmount(context);
     }
 }

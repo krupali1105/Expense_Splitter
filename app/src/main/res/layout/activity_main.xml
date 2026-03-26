@@ -15,11 +15,12 @@
         android:layout_height="?attr/actionBarSize"
         android:background="?attr/colorPrimary"
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
+        app:popupTheme="@style/ThemeOverlay.AppCompat.Light"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:title="Expense Tracker"
-        app:titleTextColor="?attr/colorOnPrimary" />
+        app:titleTextColor="@color/white" />
 
     <!-- Header -->
     <LinearLayout
@@ -78,7 +79,8 @@
         android:src="@android:drawable/ic_input_add"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:tint="?attr/colorOnPrimary" />
+        app:backgroundTint="@color/purple_500"
+        app:tint="@color/white" />
 
     <!-- Groups RecyclerView -->
 
